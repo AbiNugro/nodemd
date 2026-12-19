@@ -1,0 +1,184 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\User;
+use App\Models\Workspace;
+use Illuminate\Database\Query\Builder;
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+class WorkspaceStore
+{
+    private const TABLES = ['spaces' => 'spaces', 'categories' => 'categories', 'tags' => 'tags', 'notes' => 'notes', 'edges' => 'relationships'];
+
+    private function rows(Workspace $workspace, string $table): Builder
+    {
+        return DB::table($table)->where('workspace_id', $workspace->id);
+    }
+
+    public function load(User $user): array
+    {
+        return DB::transaction(function () use ($user) {
+            $workspace = $user->workspace()->sharedLock()->first();
+            if (! $workspace) {
+                return ['data' => null, 'revision' => 0, 'preferences' => null];
+            }
+            $data = [];
+            foreach (self::TABLES as $key => $table) {
+                $data[$key] = $this->rows($workspace, $table)->orderBy('sort_index')->get()->map(function ($row) use ($key) {
+                    $item = Arr::except((array) $row, ['workspace_id', 'sort_index']);
+                    if (in_array($key, ['spaces', 'tags'], true)) {
+                        $item += ['space' => '', 'parent' => ''];
+                    }
+                    if ($key === 'notes') {
+                        $item['favorite'] = (bool) $item['favorite'];
+                    }
+
+                    return $item;
+                })->all();
+            }
+            $names = array_column($data['tags'], 'name', 'id');
+            $tags = [];
+            foreach ($this->rows($workspace, 'note_tag')->orderBy('sort_index')->get() as $pivot) {
+                $tags[$pivot->note_id][] = $names[$pivot->tag_id];
+            }
+            foreach ($data['notes'] as &$note) {
+                $note['tags'] = $tags[$note['id']] ?? [];
+            }
+
+            return ['data' => $data, 'revision' => $workspace->revision, 'preferences' => $workspace->preferences];
+        });
+    }
+
+    public function apply(User $user, array $patch): int
+    {
+        return DB::transaction(function () use ($user, $patch) {
+            // Lock the account first so two simultaneous first visits cannot both initialize it.
+            $account = User::query()->lockForUpdate()->findOrFail($user->id);
+            $workspace = $account->workspace()->firstOrCreate();
+            $changes = $patch['changes'] ?? [];
+            $remove = $patch['remove'] ?? [];
+            if ($changes || $remove) {
+                abort_if($workspace->revision !== (int) $patch['revision'], 409, 'Workspace changed in another tab. Export your changes before reloading.');
+                $this->persist($workspace, $changes, $remove);
+                $this->checkGraph($workspace);
+                $workspace->revision++;
+            }
+            // Navigation and scroll state should not invalidate an editor in another tab.
+            foreach ($patch['activity'] ?? [] as $visit) {
+                $this->rows($workspace, 'notes')->where('id', $visit['id'])->update([
+                    'opened' => $visit['opened'],
+                    'position' => $visit['position'],
+                ]);
+            }
+            if (isset($patch['preferences'])) {
+                $workspace->preferences = array_replace($workspace->preferences ?? [], $patch['preferences']);
+                if (isset($patch['preferences']['name'])) {
+                    $account->name = $patch['preferences']['name'];
+                    $account->save();
+                }
+            }
+            $workspace->save();
+
+            // A metadata-only request must never promote an outdated client snapshot.
+            return $changes || $remove ? $workspace->revision : (int) $patch['revision'];
+        }, 3);
+    }
+
+    private function persist(Workspace $workspace, array $changes, array $remove): void
+    {
+        foreach (self::TABLES as $key => $table) {
+            if (! empty($remove[$key])) {
+                $this->rows($workspace, $table)->whereIn('id', $remove[$key])->delete();
+            }
+            if (empty($changes[$key])) {
+                continue;
+            }
+            $sort = $this->rows($workspace, $table)->pluck('sort_index', 'id')->all();
+            $next = $sort ? max($sort) + 1 : 0;
+            $rows = [];
+            foreach ($changes[$key] as $item) {
+                $id = $item['id'];
+                if (isset($rows[$id])) {
+                    $this->invalid('Duplicate item ID.');
+                }
+                $row = ['workspace_id' => $workspace->id, 'sort_index' => $sort[$id] ?? $next++, 'description' => null];
+                if (in_array($key, ['spaces', 'tags'], true)) {
+                    unset($item['space'],$item['parent']);
+                }
+                if (in_array($key, ['notes', 'categories'], true)) {
+                    $row['deleted'] = 0;
+                }
+                if ($key === 'notes') {
+                    unset($item['tags']);
+                    $row += ['created' => 0, 'updated' => 0, 'opened' => 0, 'position' => 0];
+                }
+                $rows[$id] = array_replace($row, $item);
+            }
+            foreach (array_chunk($rows, 100) as $batch) {
+                DB::table($table)->upsert($batch, ['workspace_id', 'id']);
+            }
+        }
+        if (! empty($changes['notes'])) {
+            $ids = $this->rows($workspace, 'tags')->pluck('id', 'name')->all();
+            $this->rows($workspace, 'note_tag')->whereIn('note_id', array_column($changes['notes'], 'id'))->delete();
+            $pivots = [];
+            foreach ($changes['notes'] as $note) {
+                foreach (array_unique($note['tags']) as $index => $name) {
+                    if (! isset($ids[$name])) {
+                        $this->invalid('A note refers to an unknown tag.');
+                    }
+                    $pivots[] = ['workspace_id' => $workspace->id, 'note_id' => $note['id'], 'tag_id' => $ids[$name], 'sort_index' => $index];
+                }
+            }
+            foreach (array_chunk($pivots, 500) as $batch) {
+                DB::table('note_tag')->insert($batch);
+            }
+        }
+    }
+
+    // Validate the final graph inside the transaction, including rows omitted from the patch.
+    private function checkGraph(Workspace $workspace): void
+    {
+        $spaces = $this->rows($workspace, 'spaces')->pluck('id')->all();
+        $categories = $this->rows($workspace, 'categories')->get(['id', 'space', 'parent', 'deleted'])->keyBy('id')->all();
+        $notes = $this->rows($workspace, 'notes')->get(['id', 'space', 'parent', 'deleted'])->keyBy('id')->all();
+        $edges = $this->rows($workspace, 'relationships')->get(['id', 'from', 'to', 'type']);
+        $tags = $this->rows($workspace, 'tags')->pluck('name', 'id')->all();
+        $keys = array_merge($spaces, array_keys($categories), array_keys($notes), array_keys($tags), $edges->pluck('id')->all());
+        if (count(array_unique($keys)) !== count($keys) || count(array_unique($tags)) !== count($tags)) {
+            $this->invalid('Use unique IDs and tag names.');
+        }
+        $known = array_fill_keys($spaces, true);
+        foreach (array_merge(array_values($categories), array_values($notes)) as $item) {
+            if (! isset($known[$item->space])) {
+                $this->invalid('Space not found.');
+            }
+            $parent = $item->parent;
+            $seen = [];
+            while ($parent !== '') {
+                $folder = $categories[$parent] ?? null;
+                if (! $folder || isset($seen[$parent]) || $folder->space !== $item->space || (! $item->deleted && $folder->deleted)) {
+                    $this->invalid('Invalid or circular category path.');
+                }
+                $seen[$parent] = true;
+                $parent = $folder->parent;
+            }
+        }
+        $seen = [];
+        foreach ($edges as $edge) {
+            $signature = $edge->from.':'.$edge->to.':'.$edge->type;
+            if (isset($seen[$signature]) || $edge->from === $edge->to || ! isset($notes[$edge->from],$notes[$edge->to]) || $notes[$edge->from]->space !== $notes[$edge->to]->space) {
+                $this->invalid('Relationships require two distinct notes in the same space.');
+            }
+            $seen[$signature] = true;
+        }
+    }
+
+    private function invalid(string $message): never
+    {
+        throw ValidationException::withMessages(['workspace' => $message]);
+    }
+}

@@ -1,0 +1,267 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/inter';
+@import './auth.css';
+@import './layout.css';
+@import './workspace.css';
+@import './reader.css';
+@import './mobile.css';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@theme {
+    --font-sans: 'Inter Variable', system-ui, sans-serif;
+}
+:root {
+    --bg: #fff;
+    --side: #f7f7f8;
+    --sub: #f4f4f6;
+    --hover: #efeff2;
+    --active: #eae9fc;
+    --ink: #202124;
+    --secondary: #5e616b;
+    --muted: #6b6e79;
+    --line: #e7e7ea;
+    --accent: #5954e8;
+    --teal: #12b8a6;
+    --shadow: 0 2px 6px #15162809, 0 10px 36px #15162815;
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+}
+.dark {
+    color-scheme: dark;
+    --bg: #19191b;
+    --side: #151517;
+    --sub: #222225;
+    --hover: #2b2b2f;
+    --active: #302e4b;
+    --ink: #eeeef0;
+    --secondary: #b0b0b8;
+    --muted: #a2a2ab;
+    --line: #303034;
+}
+body {
+    background: var(--bg);
+    color: var(--ink);
+    overflow: hidden;
+}
+button,
+summary,
+select,
+input[type='checkbox'],
+input[type='color'] {
+    cursor: pointer;
+}
+button,
+.btn,
+.primary,
+.tile,
+.badge,
+.date,
+footer,
+.groupTitle,
+.brand,
+.treeRow,
+.top,
+.pageHead,
+.sectionHead,
+.recentRow,
+.row,
+.bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+button,
+.btn,
+.primary {
+    border-radius: 7px;
+    font-weight: 500;
+    transition:
+        background-color 0.12s,
+        color 0.12s,
+        scale 0.12s;
+    overflow-wrap: anywhere;
+}
+button:hover,
+.btn:hover,
+.treeRow:hover {
+    background: var(--hover);
+}
+button:active {
+    scale: 0.96;
+}
+button:disabled {
+    cursor: default;
+    opacity: 0.5;
+}
+:focus-visible,
+.badge:focus-within {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+svg {
+    flex: none;
+}
+h1,
+h2,
+h3,
+h4,
+strong,
+b {
+    font-weight: 620;
+    line-height: 1.3;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+h1 {
+    font-size: 2.22rem;
+    font-weight: 685;
+}
+h2 {
+    font-size: 1.28rem;
+}
+h3 {
+    font-size: 1.16rem;
+}
+p {
+    color: var(--secondary);
+    text-wrap: pretty;
+}
+small,
+kbd {
+    font-size: 0.88rem;
+    color: var(--muted);
+    font-weight: 430;
+}
+.iconBtn {
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+    color: var(--secondary);
+    flex: none;
+}
+.btn,
+.primary,
+select,
+input:not([type='checkbox']),
+textarea {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    padding: 8px 12px;
+    min-width: 0;
+    min-height: 36px;
+    font-size: 0.95rem;
+}
+.btn,
+.primary {
+    justify-content: center;
+    box-shadow: 0 1px 2px #17182709;
+    white-space: nowrap;
+}
+.primary {
+    background: var(--accent);
+    color: white;
+    border-color: transparent;
+}
+.dark .primary {
+    color: #151517;
+}
+.primary:hover {
+    background: color-mix(in srgb, var(--accent), #000 12%);
+}
+.active,
+.active:hover {
+    background: var(--active);
+    color: var(--accent);
+}
+.gold,
+.gold svg {
+    color: #d99219;
+    fill: #ffbe43;
+}
+.tile,
+.avatar {
+    justify-content: center;
+    background: color-mix(in srgb, currentColor 11%, var(--bg));
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    flex: none;
+}
+.badge {
+    display: inline-flex;
+    font-size: 0.84rem;
+    font-weight: 530;
+    position: relative;
+    border-radius: 6px;
+    padding: 3px 7px;
+    gap: 5px;
+    white-space: nowrap;
+    background: color-mix(in srgb, currentColor 10%, var(--bg));
+    color: var(--secondary);
+}
+.badge select {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    width: 100%;
+    min-height: 0;
+}
+.s1 {
+    color: #9a5b06;
+    background: #fff5dd;
+}
+.s2 {
+    color: #2863b6;
+}
+.s3 {
+    color: #08786a;
+}
+.s4,
+.error,
+.danger {
+    color: #bc3852;
+}
+.dark .s1 {
+    color: #fac772;
+    background: #372e20;
+}
+.dark .s2 {
+    color: #87baff;
+}
+.dark .s3 {
+    color: #51dcca;
+}
+.dark :is(.s4, .danger, .error) {
+    color: #ff889c;
+}
+.scroll,
+.sideScroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+* {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--muted) 28%, transparent) transparent;
+}
+@keyframes enter {
+    from {
+        opacity: 0;
+        transform: translateY(4px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    * {
+        transition: none !important;
+        animation: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+.reduced * {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+}
+

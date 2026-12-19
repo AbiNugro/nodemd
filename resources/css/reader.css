@@ -1,0 +1,247 @@
+.docBar,
+.format,
+.statusbar {
+    padding: 6px 16px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+    font-size: 0.9rem;
+    color: var(--secondary);
+}
+.docBar button:not(.iconBtn) {
+    padding: 6px 10px;
+    gap: 6px;
+}
+.statusbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    gap: 10px;
+}
+.editor {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+.format .moreFormat {
+    position: sticky;
+    left: 0;
+    order: 2;
+    right: 0;
+    background: var(--bg);
+    z-index: 10;
+    border-left: 1px solid var(--line);
+}
+.format {
+    display: flex;
+    overflow: auto;
+    padding: 4px 10px;
+}
+.cmHost {
+    flex: 1;
+    min-height: 0;
+}
+.cm-editor {
+    height: 100%;
+}
+.cm-editor .cm-content {
+    padding: 24px 14px;
+    line-height: 1.75;
+}
+.cm-editor.cm-focused {
+    outline: none;
+}
+.divider {
+    width: 5px;
+    background: var(--line);
+    cursor: col-resize;
+    touch-action: none;
+}
+.divider:hover {
+    background: var(--accent);
+}
+.readingProgress {
+    height: 2px;
+    background: var(--accent);
+    transform-origin: left;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+.document {
+    padding: 32px 42px 80px;
+    margin: auto;
+    overflow-wrap: anywhere;
+}
+.document h1 {
+    font-size: 2.5rem;
+}
+.inspector.scroll {
+    width: 300px;
+    flex: none;
+    border-left: 1px solid var(--line);
+    background: var(--bg);
+    padding: 20px;
+    overflow-wrap: anywhere;
+}
+.prose {
+    margin: 30px 0 56px;
+}
+.prose :is(p, li) {
+    color: var(--ink);
+    margin: 0.85em 0;
+}
+.prose li {
+    margin: 0.25em 0;
+}
+.prose :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.6em 0 0.55em;
+    scroll-margin-top: 30px;
+}
+.prose h1 {
+    font-size: 1.8em;
+}
+.prose h2 {
+    font-size: 1.45em;
+}
+.prose h3 {
+    font-size: 1.18em;
+}
+.prose ul {
+    list-style: disc;
+}
+.prose ol {
+    list-style: decimal;
+}
+.prose :is(ul, ol) {
+    padding-left: 1.4em;
+}
+.prose .task-list-item {
+    list-style: none;
+}
+.prose :is(a, .wiki) {
+    display: inline;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.prose .missing {
+    color: var(--muted);
+    text-decoration-style: dashed;
+}
+.prose [data-action='heading'] {
+    display: inline;
+    margin-left: 8px;
+    color: var(--accent);
+    opacity: 0;
+}
+.prose :hover > [data-action='heading'],
+.prose [data-action='heading']:focus-visible {
+    opacity: 1;
+}
+.prose blockquote {
+    border-left: 3px solid var(--accent);
+    padding: 5px 18px;
+    margin: 1.5em 0;
+    background: var(--side);
+}
+.prose .callout {
+    border-color: var(--teal);
+    background: color-mix(in srgb, var(--teal) 7%, transparent);
+}
+.prose table,
+.prose pre,
+.katex-display {
+    display: block;
+    overflow: auto;
+    max-width: 100%;
+}
+.prose th,
+.prose td {
+    border: 1px solid var(--line);
+    padding: 8px 16px;
+    text-align: left;
+}
+.prose th,
+.prose code,
+.snippet {
+    background: var(--sub);
+}
+.prose code {
+    font-size: 0.88em;
+    border-radius: 5px;
+    padding: 3px;
+}
+.snippet {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 20px 0;
+}
+.snippet > div {
+    display: flex;
+    align-items: center;
+    padding: 7px 14px;
+    font-size: 13px;
+    gap: 12px;
+    color: var(--secondary);
+    border-bottom: 1px solid var(--line);
+}
+.snippet button:first-child {
+    margin-left: auto;
+}
+.snippet pre {
+    padding: 18px;
+}
+.wrapCode {
+    white-space: pre-wrap;
+}
+.hljs-keyword,
+.hljs-title {
+    color: var(--accent);
+}
+.hljs-string {
+    color: #138a73;
+}
+.hljs-number {
+    color: #cb6821;
+}
+.hljs-comment {
+    color: var(--muted);
+}
+.relations p {
+    margin: 14px 0;
+    font-size: 0.95rem;
+}
+.previewTip {
+    width: 270px;
+    padding: 14px;
+    pointer-events: none;
+}
+@media print {
+    body,
+    .shell,
+    main,
+    .scroll {
+        height: auto !important;
+        overflow: visible !important;
+        display: block !important;
+    }
+    header,
+    .sidebar,
+    .docBar,
+    .tabs,
+    .statusbar,
+    .inspector,
+    .readingProgress,
+    .relations,
+    .bottom,
+    .toast {
+        display: none !important;
+    }
+    .document {
+        max-width: none !important;
+        padding: 0;
+    }
+}

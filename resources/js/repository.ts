@@ -1,0 +1,152 @@
+import type { Workspace } from './types';
+import { states, types } from './types';
+export const account = document.getElementById('app')!.dataset;
+type Preferences = Record<string, unknown>;
+type Snapshot = { revision: number; data: Workspace | null; preferences: Preferences | null };
+let server: Snapshot;
+let pending = Promise.resolve();
+const collections = ['spaces', 'categories', 'tags', 'notes', 'edges'] as const;
+
+async function request(patch?: string) {
+    const response = await fetch('/api/workspace', {
+        method: patch ? 'PATCH' : 'GET',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-CSRF-TOKEN': account.token!,
+            'X-Account-Id': account.account!,
+        },
+        body: patch,
+        keepalive: !!patch && new Blob([patch]).size < 60000,
+    });
+    if ([401, 403, 419].includes(response.status))
+        throw Error('Session changed. Export unsaved work before signing in again.');
+    if (response.status === 409)
+        throw Error('Another tab saved changes. Export your edits before reloading.');
+    if (response.status === 413) throw Error('Upload too large. Try fewer or smaller files.');
+    if (response.status === 422) throw Error((await response.json()).message);
+    if (!response.ok) throw Error('Server unavailable. Retry or export your work.');
+    return response.json();
+}
+
+// Compare against the last acknowledged version, never against a queued request.
+async function sync(data: Workspace | null, preferences: Preferences) {
+    const changes = {},
+        remove = {};
+    const activity: { id: string; opened: number; position: number }[] = [];
+    if (data)
+        for (const key of collections) {
+            const before = new Map<string, string>();
+            for (const item of server.data?.[key] || []) before.set(item.id, JSON.stringify(item));
+            const changed = data[key].filter((item) => {
+                const last = before.get(item.id);
+                const different = last !== JSON.stringify(item);
+                before.delete(item.id);
+                if (different && last && key === 'notes' && 'opened' in item) {
+                    const previous = JSON.parse(last);
+                    previous.opened = item.opened;
+                    previous.position = item.position;
+                    if (JSON.stringify(previous) === JSON.stringify(item)) {
+                        activity.push({ id: item.id, opened: item.opened, position: item.position ?? 0 });
+                        return false;
+                    }
+                }
+                return different;
+            });
+            if (changed.length) changes[key] = changed;
+            if (before.size) remove[key] = Array.from(before.keys());
+        }
+    const settings = Object.fromEntries(
+        Object.entries(preferences).filter(
+            ([key, value]) => JSON.stringify(value) !== JSON.stringify(server.preferences?.[key]),
+        ),
+    );
+    if (!activity.length && ![changes, remove, settings].some((group) => Object.keys(group).length)) return;
+    const result = await request(
+        JSON.stringify({ revision: server.revision, changes, remove, activity, preferences: settings }),
+    );
+    server = { revision: result.revision, data: data || server.data, preferences };
+}
+export const repository = {
+    async load(): Promise<Snapshot> {
+        server = await request();
+        return structuredClone(server);
+    },
+    save(data: Workspace | null, preferences: Preferences) {
+        const snapshot = JSON.parse(JSON.stringify({ data, preferences }));
+        const task = pending.then(() => sync(snapshot.data, snapshot.preferences));
+        pending = task.catch(() => {});
+        return task;
+    },
+    async browserBackup() {
+        const { get } = await import('idb-keyval');
+        const data = await get<Workspace>('nodemd-v1');
+        if (!data) throw Error('No previous workspace found on this browser and address.');
+        for (const n of data.notes)
+            n.position = Math.round(Number(localStorage.getItem('reading-' + n.id)) || 0);
+        return parseBackup(JSON.stringify(data));
+    },
+};
+export function download(name: string, data: BlobPart) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([data]));
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+export async function archive(notes: Workspace['notes']) {
+    const { zipSync, strToU8 } = await import('fflate');
+    download(
+        'NodeMD.zip',
+        zipSync(
+            Object.fromEntries(
+                notes.map((n, i) => [
+                    i + 1 + '-' + n.name.replace(/[^\p{L}\d ._-]/gu, '_') + '.md',
+                    strToU8(n.body),
+                ]),
+            ),
+        ).buffer as ArrayBuffer,
+    );
+}
+
+export function parseBackup(text: string): Workspace {
+    const { spaces, notes, tags, edges, categories } = JSON.parse(text) as Workspace;
+    if (![spaces, notes, tags, edges, categories].every(Array.isArray)) throw Error();
+    const ids = new Set<string>();
+    for (const item of [...spaces, ...notes, ...tags, ...categories, ...edges]) {
+        if (typeof item.id !== 'string' || !/^[\w-]+$/.test(item.id) || ids.has(item.id)) throw Error();
+        ids.add(item.id);
+    }
+    for (const i of [...spaces, ...notes, ...tags, ...categories]) {
+        if (typeof i.name !== 'string' || typeof i.icon !== 'string' || !/^#[0-9a-f]{6}$/i.test(i.color))
+            throw Error();
+    }
+    const folders = new Map(categories.map((c) => [c.id, c]));
+    for (const i of [...notes, ...categories]) {
+        if (!spaces.some((s) => s.id === i.space)) throw Error();
+        const path = new Set<string>();
+        let id = i.parent;
+        while (id) {
+            const parent = folders.get(id);
+            if (path.has(id) || parent?.space !== i.space) throw Error();
+            path.add(id);
+            id = parent.parent;
+        }
+    }
+    for (const n of notes)
+        if (
+            !Array.isArray(n.tags) ||
+            n.tags.some((t) => typeof t !== 'string') ||
+            typeof n.body !== 'string' ||
+            !states.includes(n.status)
+        )
+            throw Error();
+    for (const e of edges) {
+        const from = notes.find((n) => n.id === e.from),
+            to = notes.find((n) => n.id === e.to);
+        if (!from || !to || from.space !== to.space || from === to || !types.includes(e.type)) throw Error();
+    }
+    return { spaces, notes, tags, edges, categories };
+}

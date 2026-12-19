@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view';
+import { EditorState, Compartment } from '@codemirror/state';
+import { markdown } from '@codemirror/lang-markdown';
+import { history, historyKeymap, defaultKeymap, undo, redo, indentWithTab } from '@codemirror/commands';
+import { autocompletion, acceptCompletion, completionKeymap } from '@codemirror/autocomplete';
+import { searchKeymap, openSearchPanel } from '@codemirror/search';
+import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
+import { oneDark } from '@codemirror/theme-one-dark';
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
+import { prefs, notes, dark, cat, db, notify, menu } from './store';
+import { note, type Note } from './types';
+const props = defineProps<{ n: Note }>(),
+    host = ref<HTMLElement>(),
+    emit = defineEmits(['scroll']);
+let view: EditorView;
+const tools = {
+    Heading: ['## ', ''],
+    Bold: ['**', '**'],
+    Italic: ['_', '_'],
+    Strikethrough: ['~~', '~~'],
+    Code: ['`', '`'],
+    SquareCode: ['\n```\n', '\n```\n'],
+    Quote: ['> ', ''],
+    List: ['- ', ''],
+    ListOrdered: ['1. ', ''],
+    ListChecks: ['- [ ] ', ''],
+    Link2: ['[', '](https://)'],
+    Waypoints: ['[[', ']]'],
+    Image: ['![', '](https://)'],
+    Table2: ['\n| A | B |\n|---|---|\n| ', ' | |\n'],
+    Minus: ['\n---\n', ''],
+};
+const labels = {
+    SquareCode: 'Code block',
+    Waypoints: 'Internal link',
+    Link2: 'Link',
+    Minus: 'Divider',
+    Table2: 'Table',
+    ListChecks: 'Checklist',
+    ListOrdered: 'Numbered list',
+    Bold: 'Bold · Ctrl B',
+    Italic: 'Italic · Ctrl I',
+};
+function overflow(e: MouseEvent) {
+    menu(e, [
+        ...Object.keys(tools).map((k) => [k, labels[k] || k, () => insert(k)]),
+        ['Undo2', 'Undo', () => undo(view)],
+        ['Redo2', 'Redo', () => redo(view)],
+        ['Replace', 'Find and replace', () => openSearchPanel(view)],
+    ]);
+}
+function insert(k: string) {
+    const [a, b] = tools[k],
+        s = view.state.selection.main,
+        t = view.state.sliceDoc(s.from, s.to),
+        start = s.from + a.length;
+    view.dispatch({
+        changes: { from: s.from, to: s.to, insert: a + t + b },
+        selection: { anchor: start, head: start + t.length },
+        scrollIntoView: true,
+    });
+    view.focus();
+    return true;
+}
+function complete(ctx) {
+    const m = ctx.matchBefore(/\[\[[^\]\n|]*/);
+    if (!m) return null;
+    const q = m.text.slice(2),
+        matches = notes.value.filter(
+            (n) => n.id !== props.n.id && n.name.toLowerCase().includes(q.toLowerCase()),
+        );
+    const end = ctx.pos + (ctx.state.sliceDoc(ctx.pos, ctx.pos + 2) === ']]' ? 2 : 0);
+    const options: any[] = matches.map((n) => ({
+        label: n.name,
+        detail: cat(n.parent)?.name,
+        apply: (v, _, from) => {
+            const key = matches.filter((i) => i.name === n.name).length > 1 ? n.id + '|' + n.name : n.name;
+            v.dispatch({
+                changes: { from, to: end, insert: key + ']]' },
+                selection: { anchor: from + key.length + 2 },
+            });
+        },
+    }));
+    if (q.trim() && !matches.length)
+        options.push({
+            label: 'Create “' + q + '”',
+            apply: (v, _, from) => {
+                db.notes.push(note(q, prefs.space, props.n.parent));
+                v.dispatch({ changes: { from, to: end, insert: q + ']]' } });
+                notify('Note created');
+            },
+        });
+    return { from: m.from + 2, options, filter: false };
+}
+const theme = new Compartment();
+onMounted(() => {
+    view = new EditorView({
+        parent: host.value,
+        doc: props.n.body,
+        extensions: [
+            markdown(),
+            history(),
+            drawSelection(),
+            highlightActiveLine(),
+            syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
+            theme.of(dark.value ? oneDark : []),
+            EditorState.tabSize.of(prefs.tab),
+            EditorState.lineSeparator.of(props.n.body.includes('\r\n') ? '\r\n' : '\n'),
+            EditorView.contentAttributes.of({
+                spellcheck: String(prefs.spell),
+                'aria-label': 'Markdown editor',
+            }),
+            prefs.wrap ? EditorView.lineWrapping : [],
+            prefs.numbers ? lineNumbers() : [],
+            autocompletion({ override: [complete], activateOnTypingDelay: 30, interactionDelay: 0 }),
+            keymap.of([
+                { key: 'Mod-b', run: () => insert('Bold') },
+                { key: 'Mod-i', run: () => insert('Italic') },
+                { key: 'Enter', run: acceptCompletion },
+                ...completionKeymap,
+                ...searchKeymap,
+                ...defaultKeymap,
+                ...historyKeymap,
+                indentWithTab,
+            ]),
+            EditorView.updateListener.of((u) => {
+                if (u.docChanged) {
+                    props.n.body = u.state.sliceDoc();
+                    props.n.updated = Date.now();
+                }
+            }),
+            EditorView.domEventHandlers({ scroll: () => emit('scroll', view.scrollDOM) }),
+        ],
+    });
+    view.focus();
+});
+watch(dark, (d) => view.dispatch({ effects: theme.reconfigure(d ? oneDark : []) }));
+watch(
+    () => props.n.body,
+    (b) => {
+        if (view.state.sliceDoc() !== b)
+            view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: b } });
+    },
+);
+onBeforeUnmount(() => view?.destroy());
+defineExpose({
+    scroll: (ratio: number) => {
+        const el = view?.scrollDOM;
+        if (el) el.scrollTop = (el.scrollHeight - el.clientHeight) * ratio;
+    },
+});
+</script>
+<template>
+    <div class="editor">
+        <div class="format">
+            <Btn class="moreFormat" icon="Ellipsis" label="All formatting tools" @click="overflow" /><Btn
+                v-for="(_, k) in tools"
+                :icon="k"
+                :label="labels[k] || k"
+                @click="insert(k)"
+            /><Btn icon="Undo2" label="Undo" @click="undo(view)" /><Btn
+                icon="Redo2"
+                label="Redo"
+                @click="redo(view)"
+            /><Btn icon="Replace" label="Find and replace · Ctrl F" @click="openSearchPanel(view)" />
+        </div>
+        <div class="cmHost" ref="host" :style="{ fontSize: prefs.editorSize + 'px' }" />
+    </div>
+</template>

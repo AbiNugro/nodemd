@@ -1,0 +1,373 @@
+.shell,
+main,
+.sidebar {
+    display: flex;
+    height: 100dvh;
+    min-width: 0;
+}
+main,
+.sidebar {
+    flex-direction: column;
+}
+main {
+    flex: 1;
+}
+.sidebar {
+    position: relative;
+    flex: none;
+    background: var(--side);
+    border-right: 1px solid var(--line);
+    color: var(--secondary);
+    font-size: 0.96rem;
+}
+.brand {
+    height: 64px;
+    padding: 0 16px 0 20px;
+    font-size: 1.38rem;
+    color: var(--ink);
+    font-weight: 700;
+    flex: none;
+}
+.brand img {
+    width: 35px;
+    height: 35px;
+    object-fit: contain;
+    margin-left: -4px;
+}
+.switch {
+    margin: 0 14px 12px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    padding: 8px;
+    color: var(--ink);
+    box-shadow: 0 1px 3px #00000006;
+    font-weight: 575;
+}
+.switch .tile {
+    width: 27px;
+    height: 27px;
+}
+.sideScroll {
+    padding: 0 12px 20px;
+}
+.cluster {
+    padding: 6px 0 10px;
+    border-bottom: 1px solid var(--line);
+}
+nav.cluster {
+    padding: 11px 0;
+}
+.cluster button,
+.sideRow,
+.treeRow button:not(.iconBtn),
+.branch > button {
+    width: 100%;
+    height: 35px;
+    gap: 11px;
+    padding: 0 11px;
+    font-weight: 460;
+}
+.cluster button.active {
+    font-weight: 590;
+}
+.compact :is(.cluster button, .sideRow, .treeRow button:not(.iconBtn)) {
+    height: 30px;
+}
+kbd {
+    margin-left: auto;
+    font: inherit;
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 0 4px;
+}
+.groupTitle {
+    justify-content: space-between;
+    margin: 13px 0 4px;
+    color: var(--muted);
+    font-size: 0.88rem;
+    height: 26px;
+}
+.groupTitle button:first-child {
+    gap: 5px;
+    padding: 4px 6px;
+    font-weight: 580;
+}
+.treeRow {
+    gap: 0;
+    border-radius: 7px;
+}
+.treeRow button:not(.iconBtn) {
+    gap: 7px;
+    padding: 0 0 0 6px;
+}
+.treeRow .iconBtn {
+    width: 24px;
+    opacity: 0;
+}
+.treeRow:hover .iconBtn,
+.treeRow:focus-within .iconBtn {
+    opacity: 1;
+}
+.branch {
+    margin-left: 13px;
+    padding-left: 5px;
+    border-left: 1px solid var(--line);
+}
+footer {
+    padding: 13px 12px;
+    border-top: 1px solid var(--line);
+    gap: 0;
+    color: var(--ink);
+}
+.avatar {
+    display: grid;
+    place-items: center;
+    color: #514dac;
+    background: #e5e3ff;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 600;
+}
+.handle {
+    position: absolute;
+    right: -3px;
+    width: 6px;
+    top: 0;
+    bottom: 0;
+    cursor: col-resize;
+    z-index: 10;
+    touch-action: none;
+}
+.handle:hover {
+    background: var(--accent);
+}
+.top {
+    padding: 0 22px;
+    height: 50px;
+    flex: none;
+    border-bottom: 1px solid var(--line);
+    gap: 3px;
+    color: var(--secondary);
+    font-size: 0.93rem;
+}
+.crumb {
+    gap: 12px;
+    margin-left: 14px;
+}
+.crumb button {
+    font-weight: 430;
+    white-space: nowrap;
+    max-width: 216px;
+    overflow: hidden;
+}
+.crumb span.desktop {
+    opacity: 0.55;
+}
+.crumb strong {
+    color: var(--ink);
+    font-weight: 540;
+}
+.tabs {
+    border-bottom: 1px solid var(--line);
+    overflow: auto;
+    flex: none;
+}
+.tabs > div {
+    padding-left: 10px;
+    border-right: 1px solid var(--line);
+    font-size: 0.9rem;
+}
+.tabs button:not(.iconBtn) {
+    max-width: 174px;
+    height: 35px;
+}
+.tabs .active {
+    box-shadow: inset 0 -2px var(--accent);
+}
+.page {
+    width: 100%;
+    max-width: 1250px;
+    margin: auto;
+    padding: 38px clamp(28px, 5vw, 84px) 80px;
+}
+.pageHead {
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.date {
+    font-size: 1rem;
+    margin-top: 5px;
+    color: var(--muted);
+}
+.sectionHead {
+    margin: 34px 0 16px;
+    justify-content: space-between;
+    min-height: 25px;
+}
+.sectionHead button,
+.link {
+    font-size: 0.92rem;
+    color: var(--secondary);
+    gap: 6px;
+}
+.sectionHead button:hover,
+.link:hover {
+    color: var(--accent);
+    background: none;
+}
+.covers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+}
+.covers article,
+.miniGraph,
+.paper {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    overflow: hidden;
+    background: var(--bg);
+    box-shadow: 0 1px 3px #11112606;
+}
+.covers article {
+    display: flex;
+    flex-direction: column;
+    position: relative;
+}
+.covers article:hover,
+.miniGraph:hover {
+    box-shadow: 0 3px 12px #1516280e;
+    border-color: color-mix(in srgb, var(--muted) 30%, var(--line));
+}
+.cardLink {
+    display: block;
+    text-align: left;
+    width: 100%;
+}
+.cardLink:hover {
+    background: none;
+}
+.cover {
+    width: 100%;
+    height: clamp(90px, 7.6vw, 122px);
+    color: #7068e6;
+    background: #eeedff;
+}
+.cover1 {
+    background: #def6f0;
+    color: #159e90;
+}
+.cover2 {
+    background: #ffefde;
+    color: #df8b48;
+}
+.dark .cover {
+    filter: brightness(0.78) saturate(0.85);
+}
+.body {
+    padding: 16px 18px 0;
+}
+.body small {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+.body h3 {
+    margin: 7px 0;
+    font-size: 1.23rem;
+}
+.body p {
+    font-size: 0.94rem;
+    font-weight: 400;
+    line-height: 1.55;
+    min-height: 3.1em;
+}
+.cardEnd {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 16px 18px 17px;
+    margin-top: auto;
+}
+.homeGrid {
+    display: grid;
+    grid-template-columns: 1.87fr 1fr;
+    gap: 36px;
+}
+.homeGrid section {
+    min-width: 0;
+}
+.homeGrid .sectionHead {
+    height: 30px;
+    margin-bottom: 10px;
+}
+.recentRow {
+    height: 51px;
+    border-bottom: 1px solid var(--line);
+    gap: 12px;
+}
+.recentRow > button:first-child {
+    height: 100%;
+    gap: 12px;
+    text-align: left;
+}
+.recentRow > small:not(.recentCat) {
+    width: 74px;
+    text-align: right;
+}
+.recentCat {
+    width: 26%;
+}
+.miniGraph {
+    width: 100%;
+    height: 255px;
+    flex-direction: column;
+    gap: 0;
+    background:
+        radial-gradient(var(--line) 0.8px, transparent 0.8px) 0 0/14px 14px,
+        var(--bg);
+}
+.miniGraph svg {
+    height: 210px;
+    max-width: 100%;
+}
+.miniGraph small {
+    display: flex;
+    gap: 8px;
+    background: var(--bg);
+    border-top: 1px solid var(--line);
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    flex: 1;
+}
+.spaceRow {
+    width: 100%;
+    padding: 10px;
+    border-bottom: 1px solid var(--line);
+}
+progress {
+    accent-color: var(--teal);
+    height: 7px;
+    width: 100px;
+}
+@media (max-width: 1180px) {
+    .page {
+        padding: 28px 32px 60px;
+    }
+    .homeGrid {
+        gap: 22px;
+    }
+    .recentCat {
+        display: none;
+    }
+    .covers {
+        gap: 12px;
+    }
+    .body,
+    .cardEnd {
+        padding-inline: 13px;
+    }
+}

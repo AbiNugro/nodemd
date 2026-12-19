@@ -1,0 +1,354 @@
+.graph {
+    background: radial-gradient(var(--line) 0.9px, transparent 0.9px) 0 0/20px 20px;
+}
+.graphBar,
+.graphFoot,
+.legend,
+.controls {
+    position: absolute;
+    left: 16px;
+    padding: 5px;
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    box-shadow: var(--shadow);
+    max-width: calc(100% - 32px);
+}
+.graphBar {
+    top: 14px;
+}
+.graphBar input[type='search'],
+.graphBar select {
+    border: none;
+    min-height: 32px;
+    padding: 4px 6px;
+}
+.graphFoot {
+    bottom: 16px;
+}
+.legend,
+.controls {
+    display: grid;
+    align-items: stretch;
+    padding: 15px;
+    font-size: 0.89rem;
+    max-height: calc(100% - 145px);
+    overflow: auto;
+}
+.legend {
+    right: 16px;
+    left: auto;
+    bottom: 16px;
+    pointer-events: none;
+}
+.legend i {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 8px;
+}
+.controls {
+    top: 66px;
+    width: 252px;
+    gap: 10px;
+    z-index: 10;
+}
+.controls label:has(input[type='checkbox']) {
+    display: flex;
+}
+.controls button {
+    text-align: left;
+}
+.road {
+    margin-top: 26px;
+    border-left: 2px solid var(--active);
+    padding-left: 20px;
+}
+.road summary {
+    font-weight: 600;
+    font-size: 1.12rem;
+}
+.road small {
+    margin-left: 6px;
+}
+.settings {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 40px;
+    margin-top: 32px;
+}
+.settings nav button {
+    width: 100%;
+    padding: 10px 14px;
+}
+.settings section {
+    min-width: 0;
+}
+.settings input,
+.settings select {
+    max-width: 55%;
+}
+.settings input[type='range'] {
+    vertical-align: middle;
+}
+.veil {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+}
+@media (max-width: 1279px) {
+    .inspector.scroll {
+        position: fixed;
+        right: 0;
+        top: 0;
+        bottom: 0;
+        box-shadow: var(--shadow);
+        z-index: 20;
+    }
+    .settings {
+        gap: 18px;
+        grid-template-columns: 150px 1fr;
+    }
+}
+@media (max-width: 1023px) {
+    .sidebar {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 30;
+        box-shadow: var(--shadow);
+        animation: enter 0.18s ease-out;
+    }
+    .treeRow .iconBtn {
+        opacity: 1;
+    }
+    .cluster button,
+    .treeRow button:not(.iconBtn),
+    .sideRow {
+        height: 42px;
+    }
+    .crumb button {
+        max-width: 140px;
+    }
+    .document {
+        padding: 24px;
+    }
+}
+@media (max-width: 767px) {
+    .desktop,
+    .crumb .desktop,
+    .meta,
+    .statusbar button,
+    .docBar button svg:not(.iconBtn svg) {
+        display: none !important;
+    }
+    .top,
+    .docBar {
+        padding: 3px 7px;
+        gap: 0;
+    }
+    .crumb {
+        margin-left: 4px;
+    }
+    .top:not(.firstTop) > button:nth-child(2),
+    .top:not(.firstTop) > button:nth-child(3) {
+        display: none;
+    }
+    .iconBtn,
+    .btn,
+    .primary,
+    .popover button {
+        min-width: 40px;
+        min-height: 42px;
+    }
+    .top .iconBtn {
+        min-width: 37px;
+    }
+    .treeRow .iconBtn {
+        min-width: 32px;
+    }
+    .page {
+        padding: 24px 17px 50px;
+    }
+    h1 {
+        font-size: 1.9rem;
+    }
+    .date {
+        font-size: 0.89rem;
+    }
+    .sectionHead {
+        margin: 25px 0 12px;
+    }
+    .sectionHead h2 {
+        font-size: 1.16rem;
+    }
+    .covers {
+        margin-right: -17px;
+        padding-right: 17px;
+        display: flex;
+        overflow: auto;
+        scroll-snap-type: x mandatory;
+        scrollbar-width: none;
+    }
+    .covers article {
+        width: min(82vw, 310px);
+        flex: none;
+        scroll-snap-align: start;
+    }
+    .homeGrid {
+        display: block;
+    }
+    .recentRow {
+        gap: 5px;
+        height: 54px;
+    }
+    .recentRow .iconBtn {
+        min-width: 32px;
+    }
+    .spaceRow progress {
+        display: none;
+    }
+    .bottom {
+        display: flex;
+        justify-content: space-around;
+        border-top: 1px solid var(--line);
+        padding: 6px 0 calc(6px + env(safe-area-inset-bottom));
+        color: var(--secondary);
+    }
+    .bottom button {
+        flex-direction: column;
+        gap: 3px;
+        justify-content: center;
+        min-width: 56px;
+        height: 48px;
+        font-size: 11px;
+        background: none;
+    }
+    .bottom button:nth-child(3) {
+        background: var(--accent);
+        color: white;
+        border-radius: 12px;
+    }
+    .noteRow {
+        flex-wrap: wrap;
+        gap: 5px;
+    }
+    .noteRow button.grow {
+        width: calc(100% - 24px);
+    }
+    .noteRow .badge {
+        margin-right: auto;
+    }
+    .settings {
+        display: block;
+        margin-top: 14px;
+    }
+    .settings nav {
+        display: flex;
+        overflow: auto;
+        margin-bottom: 24px;
+    }
+    .settings nav button {
+        white-space: nowrap;
+        width: auto;
+    }
+    .document {
+        padding: 18px 19px 48px;
+    }
+    .document h1 {
+        font-size: 2rem;
+    }
+    .docBar button:not(.iconBtn) {
+        min-height: 40px;
+        padding: 6px 8px;
+    }
+    .statusbar {
+        justify-content: center;
+    }
+    .statusbar button {
+        display: block;
+        max-width: 95px;
+    }
+    .graphBar,
+    .graphFoot {
+        left: 6px;
+        max-width: calc(100% - 12px);
+    }
+    .graphBar input[type='search'] {
+        width: 100%;
+        flex: 1;
+    }
+    .graphBar select {
+        max-width: 97px;
+    }
+    .legend {
+        bottom: 80px;
+        max-width: 80vw;
+    }
+    .controls {
+        top: 74px;
+    }
+    dialog:not(.palette) {
+        margin: auto 0 0;
+        width: 100%;
+        border-radius: 16px 16px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    .toast {
+        width: max-content;
+        max-width: 92%;
+    }
+}
+@media (pointer: coarse) {
+    .treeRow .iconBtn {
+        opacity: 1;
+    }
+    button {
+        min-height: 42px;
+    }
+}
+
+.graph > div:first-child {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+.avatar {
+    border-radius: 50%;
+}
+@media (max-width: 767px) {
+    .libraryTools input[type='search'] {
+        width: 55%;
+    }
+    .libraryTools select {
+        max-width: calc(100% - 198px);
+    }
+    .libraryTools {
+        gap: 5px;
+    }
+    .pageHead .btn,
+    .pageHead .primary {
+        padding-inline: 9px;
+    }
+    .sidebar .sideScroll .treeRow button:not(.iconBtn) {
+        min-height: 44px;
+    }
+}
+footer .iconBtn {
+    width: 28px;
+}
+footer button:first-child {
+    font-size: 0.92rem;
+}
+.crumb strong {
+    white-space: nowrap;
+}
+@media (max-width: 767px) {
+    .crumb strong {
+        text-overflow: ellipsis;
+    }
+    .sidebar footer .iconBtn {
+        min-width: 36px;
+    }
+}

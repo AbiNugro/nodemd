@@ -1,0 +1,84 @@
+.authPage {
+    font:
+        14px/1.5 'Inter Variable',
+        system-ui,
+        sans-serif;
+    overflow: auto;
+    background: var(--side);
+}
+.authShell {
+    align-items: center;
+    justify-content: center;
+    height: auto;
+    min-height: 100dvh;
+    gap: 26px;
+    padding: 32px 18px;
+}
+.authBrand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 24px;
+    font-weight: 690;
+}
+.authForm {
+    display: grid;
+    gap: 18px;
+    width: min(100%, 432px);
+    padding: clamp(22px, 5vw, 36px);
+    background: var(--bg);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: 0 2px 8px #17182506;
+}
+.authForm h1 {
+    font-size: 25px;
+    margin-bottom: 6px;
+}
+.authForm label {
+    display: grid;
+    gap: 6px;
+    font-weight: 530;
+}
+.authForm .remember {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    color: var(--secondary);
+    font-weight: 430;
+}
+.authForm input:not([type='checkbox']),
+.authForm button {
+    min-height: 44px;
+    width: 100%;
+    font-size: 15px;
+}
+.authForm a {
+    color: var(--accent);
+    font-weight: 570;
+}
+.authForm a:hover {
+    text-decoration: underline;
+}
+.authForm input[type='checkbox'] {
+    accent-color: var(--accent);
+    width: 16px;
+    height: 16px;
+}
+@media (max-width: 480px) {
+    .authForm input:not([type='checkbox']) {
+        font-size: 16px;
+    }
+}
+.syncAlert {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 18px;
+    background: var(--side);
+}
+.syncAlert button {
+    color: var(--accent);
+    text-decoration: underline;
+}

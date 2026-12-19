@@ -1,0 +1,101 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class WorkspaceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function changes(): array
+    {
+        $base = ['icon' => 'Book', 'color' => '#112233'];
+        $note = $base + ['space' => 's1', 'parent' => 'c1', 'status' => 'Learning', 'tags' => ['ML'], 'favorite' => true, 'created' => 1, 'updated' => 2, 'opened' => 0, 'position' => 42];
+
+        return [
+            'revision' => 0, 'preferences' => ['theme' => 'Dark', 'name' => 'Reader'],
+            'changes' => [
+                'spaces' => [$base + ['id' => 's1', 'name' => 'Science']],
+                'categories' => [$base + ['id' => 'c1', 'name' => 'AI', 'space' => 's1', 'parent' => '']],
+                'notes' => [$note + ['id' => 'n1', 'name' => 'First', 'body' => "  indented\r\n\n"], $note + ['id' => 'n2', 'name' => 'Second', 'body' => '']],
+                'tags' => [$base + ['id' => 't1', 'name' => 'ML']],
+                'edges' => [['id' => 'e1', 'from' => 'n1', 'to' => 'n2', 'type' => 'Prerequisite']],
+            ],
+        ];
+    }
+
+    public function test_guests_are_denied(): void
+    {
+        $this->getJson('/api/workspace')->assertUnauthorized();
+        $this->patchJson('/api/workspace', [])->assertUnauthorized();
+    }
+
+    public function test_empty_workspace_can_save_preferences_create_first_space_and_clear_it(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $this->patchJson('/api/workspace', ['revision' => 0, 'preferences' => ['theme' => 'Dark']])->assertOk()->assertJsonPath('revision', 0);
+        $this->patchJson('/api/workspace', ['revision' => 0, 'changes' => ['spaces' => $this->changes()['changes']['spaces']]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonCount(1, 'data.spaces')->assertJsonCount(0, 'data.notes');
+        $this->patchJson('/api/workspace', ['revision' => 1, 'remove' => ['spaces' => ['s1']]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonPath('data.spaces', [])->assertJsonPath('preferences.theme', 'Dark');
+    }
+
+    public function test_workspace_round_trip_and_stale_revision(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $this->patchJson('/api/workspace', $this->changes())->assertOk()->assertJsonPath('revision', 1);
+        $this->patchJson('/api/workspace', $this->changes())->assertConflict();
+        $this->getJson('/api/workspace')->assertOk()->assertJsonPath('preferences.theme', 'Dark')
+            ->assertJsonPath('data.notes.0.body', "  indented\r\n\n")->assertJsonPath('data.notes.1.body', '')
+            ->assertJsonPath('data.notes.0.tags.0', 'ML')->assertJsonPath('data.edges.0.type', 'Prerequisite');
+        $this->patchJson('/api/workspace', ['revision' => 1, 'remove' => ['notes' => ['n1'], 'edges' => ['e1']]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonCount(1, 'data.notes')->assertJsonCount(0, 'data.edges');
+    }
+
+    public function test_reading_and_settings_do_not_create_content_conflicts(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $this->patchJson('/api/workspace', $this->changes())->assertOk();
+        $this->patchJson('/api/workspace', [
+            'revision' => 1,
+            'preferences' => ['name' => 'Second name', 'tabs' => ['n1']],
+            'activity' => [['id' => 'n1', 'opened' => 10, 'position' => 360]],
+        ])->assertOk()->assertJsonPath('revision', 1);
+        $this->assertSame('Second name', $user->refresh()->name);
+        $this->getJson('/api/workspace')->assertJsonPath('data.notes.0.position', 360)
+            ->assertJsonPath('preferences.tabs.0', 'n1')->assertJsonPath('preferences.theme', 'Dark');
+        $this->patchJson('/api/workspace', ['revision' => 1, 'remove' => ['notes' => ['n1']]])->assertUnprocessable();
+        $this->getJson('/api/workspace')->assertJsonCount(2, 'data.notes');
+    }
+
+    public function test_accounts_can_use_the_same_ids_without_accessing_each_other(): void
+    {
+        [$one,$two] = User::factory()->count(2)->create();
+        $this->actingAs($one)->withHeader('X-Account-Id', (string) $one->id)->patchJson('/api/workspace', $this->changes())->assertOk();
+        $this->actingAs($two)->patchJson('/api/workspace', $this->changes())->assertForbidden();
+        $this->withHeader('X-Account-Id', (string) $two->id)->getJson('/api/workspace')->assertJsonPath('data', null);
+        $other = $this->changes();
+        $other['changes']['notes'][0]['name'] = 'Private';
+        $this->patchJson('/api/workspace', $other)->assertOk();
+        $this->actingAs($one)->withHeader('X-Account-Id', (string) $one->id)->getJson('/api/workspace')->assertJsonPath('data.notes.0.name', 'First');
+    }
+
+    public function test_invalid_hierarchy_and_dangling_links_are_atomic(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $data = $this->changes();
+        $data['changes']['categories'][0]['parent'] = 'c1';
+        $this->patchJson('/api/workspace', $data)->assertUnprocessable();
+        $data = $this->changes();
+        $data['changes']['edges'][0]['to'] = 'missing';
+        $this->patchJson('/api/workspace', $data)->assertUnprocessable();
+        $this->getJson('/api/workspace')->assertJsonPath('revision', 0);
+    }
+}
