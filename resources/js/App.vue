@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { defineAsyncComponent, watchEffect, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { nav } from './types';
+import { droppedSources } from './markdownImport';
 import {
+    cat,
     ui,
     prefs,
     space,
@@ -33,7 +35,25 @@ const Reader = defineAsyncComponent(() => import('./Reader.vue')),
     Roadmap = defineAsyncComponent(() => import('./Roadmap.vue'));
 const pop = ref<HTMLElement>(),
     tip = ref(''),
+    dropTarget = ref(''),
     pos = ref({});
+function handleFiles(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!transfer?.types.includes('Files')) return;
+    event.preventDefault();
+    if (ui.dialog || !space.value) return;
+    event.stopPropagation();
+    const category =
+        (event.target as Element).closest<HTMLElement>('[data-category]')?.dataset.category ??
+        (ui.page === 'Category' ? cat(ui.id)?.id || '' : '');
+    if (event.type === 'dragover') {
+        transfer.dropEffect = 'copy';
+        dropTarget.value = cat(category)?.name || space.value.name;
+    } else {
+        dropTarget.value = '';
+        modal('Import Markdown', { category, sources: droppedSources(transfer) });
+    }
+}
 watchEffect(() => {
     const d = document.documentElement;
     d.classList.toggle('dark', dark.value);
@@ -155,6 +175,10 @@ onUnmounted(() => {
 <template>
     <div
         class="shell"
+        @dragover.capture="handleFiles"
+        @drop.capture="handleFiles"
+        @dragleave="!$event.relatedTarget && (dropTarget = '')"
+        @dragend="ui.drag = ''"
         @pointerdown.capture="
             tip = '';
             if (!pop?.contains($event.target as Node)) ui.menu = null;
@@ -198,7 +222,7 @@ onUnmounted(() => {
                     <button class="desktop" @click="go('Home')">{{ space.name }}</button><span class="desktop"
                         >/</span
                     >
-                    <template v-for="c in path(current?.parent)" :key="c.id"
+                    <template v-for="c in path(current?.parent || cat(ui.id)?.parent)" :key="c.id"
                         ><button class="desktop" @click="go('Category', c.id)">{{ c.name }}</button
                         ><span class="desktop">/</span></template
                     >
@@ -318,7 +342,10 @@ onUnmounted(() => {
             </button>
         </div>
         <Dialogs v-if="ui.dialog" :key="ui.dialog" />
-        <div class="toast" role="status" v-if="ui.toast">
+        <div v-if="dropTarget" class="toast pointer-events-none" role="status">
+            <I name="FileUp" />Drop to import Markdown into {{ dropTarget }}
+        </div>
+        <div class="toast" role="status" v-if="ui.toast && !dropTarget">
             {{ ui.toast
             }}<button
                 v-if="ui.undo"

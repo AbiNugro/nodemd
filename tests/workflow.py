@@ -87,7 +87,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
    f.write_text('# Local file\n\n[[Trees|My alias]]\n\n<script>window.unsafe=1</script>',encoding='utf-8')
    files.append(f)
   btn('Import Markdown')
-  loc('dialog input[type=file]').set_input_files(files)
+  page.get_by_label('Markdown files',exact=True).set_input_files(files)
   btn('Import '+str(count))
   expect(loc('.document > h1')).to_have_text(files[-1].stem)
   expect(loc('.wiki')).to_have_text('My alias')

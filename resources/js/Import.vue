@@ -1,57 +1,113 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { prefs, db, ui, openNote, notify, switchSpace, addTags } from './store';
+import { ref, computed, onBeforeUnmount } from 'vue';
+import { prefs, db, ui, openNote, notify, addTags, categoryPath } from './store';
 import { note, states } from './types';
-const files = ref<File[]>([]),
+import {
+    droppedSources,
+    planImport,
+    readSources,
+    type ImportEntry,
+    type ImportSource,
+} from './markdownImport';
+
+const fileInput = ref<HTMLInputElement>(),
+    folderInput = ref<HTMLInputElement>(),
+    entries = ref<ImportEntry[]>([]),
     space = ref(prefs.space),
-    category = ref(''),
+    category = ref<string>(ui.payload?.category ?? (ui.page === 'Category' ? ui.id : '')),
     tags = ref(''),
     status = ref(states[0]),
     error = ref(''),
     policy = ref('Keep both'),
     progress = ref(0),
+    skipped = ref(0),
+    scanning = ref(false),
     busy = ref(false);
-function add(list: FileList) {
+const categories = computed(() => db.categories.filter((c) => c.space === space.value && !c.deleted));
+const plan = computed(() => planImport(entries.value, categories.value, space.value, category.value));
+const existing = computed(
+    () =>
+        new Map(
+            db.notes
+                .filter((n) => !n.deleted && n.space === space.value)
+                .map((n) => [n.parent + '/' + n.name, n]),
+        ),
+);
+const duplicates = computed(() => {
+    const names = new Set(existing.value.keys());
+    return plan.value.files.some(({ parent, name }) => {
+        const key = parent + '/' + name;
+        if (names.has(key)) return true;
+        names.add(key);
+        return false;
+    });
+});
+let disposed = false;
+onBeforeUnmount(() => (disposed = true));
+if (ui.payload?.sources) {
+    add(ui.payload.sources);
+    ui.payload = null;
+}
+async function add(sources: ImportSource[]) {
+    if (busy.value || scanning.value) return;
+    scanning.value = true;
     error.value = '';
-    for (const f of list) {
-        if (!/^.+\.md$/i.test(f.name)) {
-            error.value = 'Only .md files are supported.';
-            continue;
+    try {
+        const result = await readSources(sources);
+        if (!result.entries.some((entry) => entry.file)) {
+            error.value =
+                'No Markdown files found. Choose .md or .markdown files or a folder containing them.';
+            return;
         }
-        files.value.push(f);
+        entries.value = entries.value.concat(result.entries);
+        skipped.value += result.skipped;
+    } catch {
+        error.value = 'Could not read the selection. Try browsing for the folder again.';
+    } finally {
+        scanning.value = false;
     }
 }
-const existing = (name: string) =>
-    db.notes.find(
-        (n) => !n.deleted && n.space === space.value && n.parent === category.value && n.name === name,
-    );
+function browse(event: Event) {
+    const input = event.target as HTMLInputElement;
+    if (input.files.length) add(Array.from(input.files));
+    input.value = '';
+}
 async function run() {
-    if (busy.value) return;
+    const { files, created } = plan.value;
+    if (!files.length || busy.value || scanning.value) return;
     busy.value = true;
     progress.value = 0;
     error.value = '';
     try {
         const staged = [];
-        for (const f of files.value) {
-            const body = await f.text();
-            if (body.includes('\0')) throw Error();
-            staged.push({ body, name: f.name.slice(0, -3) });
+        for (const { file, name, parent } of files) {
+            const body = await file.text();
+            if (disposed) return;
+            if (body.includes('\0') || body.length > 4_000_000) {
+                error.value = file.name + ' must be plain text up to 4 million characters.';
+                return;
+            }
+            staged.push({ body, name, parent });
             progress.value++;
         }
+        const notes = new Map(existing.value);
+        for (const folder of created) db.categories.push(folder);
         let last,
             count = 0;
         for (const f of staged) {
+            const prefix = f.parent + '/';
             let name = f.name,
-                n = existing(name);
+                n = notes.get(prefix + name);
             if (n && policy.value === 'Skip') continue;
             if (n && policy.value === 'Keep both') {
                 let i = 2;
-                while (existing(name)) name = f.name + ' (' + i++ + ')';
+                while (notes.has(prefix + name)) name = f.name + ' (' + i++ + ')';
                 n = null;
             }
             if (!n) {
-                n = note(name, space.value, category.value);
+                n = note(name, space.value, f.parent);
                 db.notes.push(n);
+                notes.set(prefix + name, n);
             }
             Object.assign(n, {
                 body: f.body,
@@ -67,7 +123,8 @@ async function run() {
             prefs.space = space.value;
             openNote(last);
         }
-        notify(count + ' Markdown files imported');
+        if (count) notify(count + (count === 1 ? ' Markdown file imported' : ' Markdown files imported'));
+        else notify('No files imported');
     } catch {
         error.value = 'Could not read Markdown. Check the file encoding and try again.';
     } finally {
@@ -76,54 +133,109 @@ async function run() {
 }
 </script>
 <template>
-    <label class="drop" @dragover.prevent @drop.prevent="add($event.dataTransfer.files)"
-        ><I name="FileUp" :size="28" />Drop Markdown files here or browse<input
-            aria-label="Browse files"
+    <div
+        class="drop grid gap-2 text-center"
+        @dragover.prevent
+        @drop.prevent="add(droppedSources($event.dataTransfer))"
+    >
+        <strong>Drop Markdown files or folders here</strong>
+        <small>Subfolders are kept as categories.</small>
+        <div class="flex flex-wrap justify-center gap-2">
+            <button type="button" class="btn" :disabled="busy || scanning" @click="fileInput.click()">
+                <I name="FileUp" />Browse files
+            </button>
+            <button type="button" class="btn" :disabled="busy || scanning" @click="folderInput.click()">
+                <I name="FolderOpen" />Browse folder
+            </button>
+        </div>
+        <input
+            hidden
+            ref="fileInput"
+            aria-label="Markdown files"
             type="file"
             multiple
-            accept=".md"
-            @change="add(($event.target as HTMLInputElement).files)"
-    /></label>
-    <div v-if="files.length" class="max-h-36 overflow-auto">
-        <div v-for="(f, i) in files" class="row">
-            <span class="truncate grow">{{ f.name }}</span><small>{{ (f.size / 1024).toFixed(1) }} KB</small
-            ><Btn icon="X" label="Remove file" @click="files.splice(i, 1)" />
+            accept=".md,.markdown"
+            @change="browse"
+        />
+        <input
+            hidden
+            ref="folderInput"
+            aria-label="Markdown folder"
+            type="file"
+            webkitdirectory
+            @change="browse"
+        />
+    </div>
+    <p v-if="scanning" role="status">Looking for Markdown files…</p>
+    <div v-if="entries.length">
+        <small role="status">
+            {{ plan.files.length }} {{ plan.files.length === 1 ? 'file' : 'files' }}
+            <template v-if="plan.created.length">
+                · {{ plan.created.length }} new
+                {{ plan.created.length === 1 ? 'category' : 'categories' }}</template
+            >
+            <template v-if="skipped"> · {{ skipped }} skipped</template>
+        </small>
+        <div class="max-h-36 overflow-auto">
+            <div v-for="(entry, i) in entries" class="flex h-12 items-center gap-2 border-b border-(--line)">
+                <span class="flex min-w-0 grow" :title="entry.path">
+                    <template v-if="entry.file">
+                        <small class="truncate self-center">{{
+                            entry.path.slice(0, -entry.file.name.length)
+                        }}</small>
+                        <span class="truncate shrink-0 max-w-full">{{ entry.file.name }}</span>
+                    </template>
+                    <span v-else class="truncate">{{ entry.path }}</span>
+                </span>
+                <small class="shrink-0">{{
+                    !entry.file
+                        ? 'Empty folder'
+                        : entry.file.size < 1024
+                          ? entry.file.size + ' B'
+                          : (entry.file.size / 1024).toFixed(1) + ' KB'
+                }}</small>
+                <Btn
+                    icon="X"
+                    :label="'Remove ' + entry.path"
+                    :disabled="busy"
+                    @click="entries.splice(i, 1)"
+                />
+            </div>
         </div>
     </div>
     <label
-        >Space<select v-model="space" @change="category = ''">
+        >Space<select v-model="space" :disabled="busy" @change="category = ''">
             <option v-for="s in db.spaces" :value="s.id">{{ s.name }}</option>
         </select></label
     >
     <label
-        >Category<select v-model="category">
+        >Category<select v-model="category" :disabled="busy">
             <option value="">None</option>
-            <option v-for="c in db.categories.filter((c) => c.space === space && !c.deleted)" :value="c.id">
-                {{ c.name }}
-            </option>
+            <option v-for="c in categories" :value="c.id">{{ categoryPath(c.id) }}</option>
         </select></label
     >
-    <label>Tags<input v-model="tags" placeholder="Separate with commas" /></label>
+    <label>Tags<input v-model="tags" :disabled="busy" placeholder="Separate with commas" /></label>
     <div class="bar">
         <label
-            >Learning status<select v-model="status">
+            >Learning status<select v-model="status" :disabled="busy">
                 <option v-for="s in states">{{ s }}</option>
             </select></label
-        ><label
-            >Duplicate names<select v-model="policy">
+        >
+        <label
+            >Duplicate names<select v-model="policy" :disabled="busy">
                 <option>Keep both</option>
                 <option>Replace existing</option>
                 <option>Skip</option>
             </select></label
         >
     </div>
-    <p v-if="files.some((f) => existing(f.name.slice(0, -3)))">A note with this name already exists.</p>
+    <p v-if="duplicates">Some notes share a name in the same category.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
-    <progress v-if="busy" :max="files.length" :value="progress" />
+    <progress v-if="busy" aria-label="Reading Markdown" :max="plan.files.length" :value="progress" />
     <div class="flex justify-end gap-2">
-        <button type="button" class="btn" @click="ui.dialog = ''">Cancel</button
-        ><button type="button" class="primary" :disabled="!files.length || busy" @click="run">
-            Import {{ files.length || '' }}
+        <button type="button" class="btn" @click="ui.dialog = ''">Cancel</button>
+        <button type="button" class="primary" :disabled="!plan.files.length || busy || scanning" @click="run">
+            Import {{ plan.files.length || '' }}
         </button>
     </div>
 </template>

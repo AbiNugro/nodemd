@@ -40,7 +40,7 @@ def create_space(page, name):
 
 def import_notes(page, notes, learning=False):
     page.locator(".startSpace button:has-text('Import Markdown')").click()
-    page.locator("dialog input[type=file]").set_input_files([
+    page.get_by_label("Markdown files", exact=True).set_input_files([
         {"name": name + ".md", "mimeType":"text/markdown", "buffer":body.encode()}
         for name,body in notes.items()
     ])

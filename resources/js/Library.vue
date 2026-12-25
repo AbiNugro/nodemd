@@ -7,6 +7,7 @@ import {
     notes,
     cats,
     cat,
+    categoryPath,
     within,
     age,
     connections,
@@ -167,7 +168,7 @@ function period(n: Note) {
                 <div class="bar" v-if="filters">
                     <select aria-label="Category" v-model="category">
                         <option value="">All categories</option>
-                        <option v-for="c in cats" :value="c.id">{{ c.name }}</option></select
+                        <option v-for="c in cats" :value="c.id">{{ categoryPath(c.id) }}</option></select
                     ><select aria-label="Tag" v-model="tag">
                         <option value="">All tags</option>
                         <option v-for="t in db.tags">{{ t.name }}</option></select

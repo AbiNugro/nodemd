@@ -98,6 +98,7 @@ export const path = (id: string) => {
     }
     return a;
 };
+export const categoryPath = (id: string) => path(id).map((c) => c.name).join(' / ');
 export const within = (n: Item, id: string) => !id || path(n.parent).some((c) => c.id === id);
 export const toggle = (arr: string[], id: string) =>
     arr.includes(id) ? arr.splice(arr.indexOf(id), 1) : arr.push(id);

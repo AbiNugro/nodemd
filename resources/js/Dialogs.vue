@@ -7,6 +7,7 @@ import {
     emptyWorkspace,
     cats,
     cat,
+    categoryPath,
     within,
     addTags,
     notify,
@@ -248,7 +249,7 @@ function routerReady() {
                             )"
                             :value="c.id"
                         >
-                            {{ cat(c.parent)?.name }} {{ c.name }}
+                            {{ categoryPath(c.id) }}
                         </option>
                     </select></label
                 >

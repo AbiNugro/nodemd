@@ -30,6 +30,7 @@ function show(e: MouseEvent, c: Item) {
         ['Folder', 'Open category', () => go('Category', c.id)],
         ['FilePlus', 'Add note', () => modal('New note', c)],
         ['FolderPlus', 'Add subcategory', () => modal('New category', c)],
+        ['Upload', 'Import Markdown', () => modal('Import Markdown', { category: c.id })],
         ['SquarePen', 'Rename, icon & color', () => modal('Edit category', c)],
         ['Copy', 'Duplicate', () => duplicate(c)],
         ['FolderInput', 'Move', () => modal('Move', [c])],
@@ -40,6 +41,8 @@ function drop(c: Item) {
     const n = [...cats.value, ...notes.value].find((i) => i.id === ui.drag);
     if (n && n !== c && !within(c, n.id)) {
         n.parent = c.id;
+        if (!prefs.expanded.includes(c.id)) prefs.expanded.push(c.id);
+        ui.drag = '';
         notify('Moved into ' + c.name);
     }
 }
@@ -47,7 +50,8 @@ function drop(c: Item) {
 <template>
     <template v-for="c in cats.filter((k) => k.parent === parent)" :key="c.id">
         <div
-            class="treeRow"
+            class="treeRow min-w-36"
+            :data-category="c.id"
             draggable="true"
             @dragstart.stop="ui.drag = c.id"
             @dragover.prevent
@@ -63,14 +67,14 @@ function drop(c: Item) {
                 <I :name="prefs.expanded.includes(c.id) ? 'ChevronDown' : 'ChevronRight'" :size="13" /><I
                     :name="c.icon"
                     :style="{ color: c.color }"
-                /><span class="truncate">{{ c.name }}</span>
+                /><span class="truncate" :title="c.name">{{ c.name }}</span>
             </button>
             <Btn icon="Ellipsis" :label="c.name + ' actions'" @click="show($event, c)" />
         </div>
         <div class="branch" v-if="prefs.expanded.includes(c.id)">
             <Tree :parent="c.id" />
             <div
-                class="treeRow"
+                class="treeRow min-w-36"
                 v-for="n in notes.filter((n) => n.parent === c.id)"
                 draggable="true"
                 @dragstart.stop="ui.drag = n.id"
@@ -78,7 +82,7 @@ function drop(c: Item) {
                 @contextmenu="actions($event, n)"
             >
                 <button class="grow min-w-0" @click="openNote(n, $event)">
-                    <I name="FileText" :size="15" /><span class="truncate">{{ n.name }}</span></button
+                    <I name="FileText" :size="15" /><span class="truncate" :title="n.name">{{ n.name }}</span></button
                 ><Btn icon="Ellipsis" label="Note actions" @click="actions($event, n)" />
             </div>
             <button
