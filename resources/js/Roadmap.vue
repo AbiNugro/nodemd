@@ -1,9 +1,25 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
-import { notes, cats, within, edges, find, openNote } from './store';
+import { computed } from 'vue';
+import { notes, cats, within, edges, find, openNote, router, go } from './store';
 import { states } from './types';
-const category = ref(''),
-    status = ref('');
+import { progress } from './learning';
+const filters = computed(() => router.currentRoute.value.query);
+function updateFilters(category: string, status: string) {
+    router.replace({
+        path: '/Learning Roadmap',
+        query: { category: category || undefined, status: status || undefined },
+    });
+}
+const category = computed<string>({
+    get: () => cats.value.find((c) => c.id === filters.value.category)?.id || '',
+    set: (id: string) => updateFilters(id, status.value),
+});
+const status = computed<string>({
+    get: () => states.find((s) => s === filters.value.status) || '',
+    set: (name: string) => updateFilters(category.value, name),
+});
+const scope = computed(() => notes.value.filter((n) => within(n, category.value)));
+const total = computed(() => progress(scope.value));
 const needs = (id: string) =>
     edges.value.filter((e) => e.from === id && e.type === 'Prerequisite').map((e) => find(e.to));
 const route = computed(() => {
@@ -12,7 +28,8 @@ const route = computed(() => {
         cycles = new Set<string>();
     function visit(id: string) {
         if (stack.has(id)) {
-            for (const k of stack) cycles.add(k);
+            const path = [...stack];
+            for (const k of path.slice(path.indexOf(id))) cycles.add(k);
             return 0;
         }
         if (levels.has(id)) return levels.get(id);
@@ -24,9 +41,7 @@ const route = computed(() => {
     }
     notes.value.forEach((n) => visit(n.id));
     const groups: Record<number, typeof notes.value> = {};
-    for (const n of notes.value.filter(
-        (n) => within(n, category.value) && (!status.value || status.value === n.status),
-    ))
+    for (const n of scope.value.filter((n) => !status.value || status.value === n.status))
         (groups[levels.get(n.id)] ??= []).push(n);
     return { groups, cycles };
 });
@@ -39,7 +54,10 @@ const next = computed(() =>
 <template>
     <div class="scroll">
         <div class="page">
-            <h1>Learning Roadmap</h1>
+            <div class="pageHead">
+                <h1 class="grow">Learning Roadmap</h1>
+                <button class="btn" @click="go('Graph View')"><I name="Waypoints" />Graph View</button>
+            </div>
             <p class="my-3">
                 Follow prerequisite links at your own pace. Every note is available at any step.
             </p>
@@ -51,6 +69,19 @@ const next = computed(() =>
                     <option value="">All statuses</option>
                     <option v-for="s in states">{{ s }}</option>
                 </select>
+                <button class="link" v-if="status || category" @click="updateFilters('', '')">
+                    Clear filters
+                </button>
+            </div>
+            <div class="roadSummary paper" v-if="scope.length">
+                <div class="flex flex-wrap items-center gap-2">
+                    <strong class="grow">{{
+                        cats.find((c) => c.id === category)?.name || 'Space progress'
+                    }}</strong>
+                    <small>{{ total.done }} of {{ total.count }} understood</small>
+                    <strong>{{ total.percent }}%</strong>
+                </div>
+                <progress aria-label="Notes understood" :max="total.count" :value="total.done" />
             </div>
             <button class="primary !whitespace-normal" v-if="next" @click="openNote(next)">
                 Continue learning · {{ next.name }}<I name="ArrowRight" />
@@ -58,10 +89,21 @@ const next = computed(() =>
             <p class="error" v-if="route.cycles.size">
                 Circular prerequisites detected. Review the highlighted paths.
             </p>
-            <p v-if="!Object.keys(route.groups).length">No matching notes. Change your filters.</p>
+            <p v-if="!Object.keys(route.groups).length">
+                {{
+                    !notes.length
+                        ? 'Create a note to start your roadmap.'
+                        : 'No matching notes. Change your filters.'
+                }}
+            </p>
             <details class="road" open v-for="(group, level) in route.groups">
                 <summary>
-                    Step {{ level }} <small>{{ group.length }} notes</small>
+                    Step {{ level }}
+                    <small>{{
+                        status
+                            ? group.length + (group.length === 1 ? ' note' : ' notes')
+                            : progress(group).done + ' of ' + group.length + ' understood'
+                    }}</small>
                 </summary>
                 <div class="row" v-for="n in group">
                     <div class="grow">

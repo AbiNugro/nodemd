@@ -1,0 +1,33 @@
+.roadSummary {
+    padding: 18px;
+}
+:is(.categoryProgress, .roadSummary) progress {
+    grid-column: 1/-1;
+    width: 100%;
+    appearance: none;
+    height: 6px;
+    border-radius: 8px;
+    overflow: hidden;
+    border: none;
+    background: var(--sub);
+}
+:is(.categoryProgress, .roadSummary) progress::-webkit-progress-bar {
+    background: var(--sub);
+}
+:is(.categoryProgress, .roadSummary) progress::-webkit-progress-value {
+    background: var(--meter, var(--teal));
+    border-radius: 8px;
+}
+:is(.categoryProgress, .roadSummary) progress::-moz-progress-bar {
+    background: var(--meter, var(--teal));
+}
+.roadSummary {
+    margin: 16px 0 22px;
+    display: grid;
+    gap: 12px;
+}
+@media (max-width: 767px) {
+    .road .row {
+        flex-wrap: wrap;
+    }
+}
