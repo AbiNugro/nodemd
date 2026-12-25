@@ -18,12 +18,18 @@ import {
     breakReady,
 } from './study';
 import Review from './Review.vue';
+import { download } from './repository';
 
 const minutes = ref(25);
 const source = ref('');
 const expanded = ref('');
 const limit = ref(10);
 const visible = computed(() => deck.value.filter((c) => !source.value || c.note_id === source.value));
+function exportCards() {
+    const field = (text: string) => '"' + text.replaceAll('"', '""').replaceAll('\r\n', '\n') + '"';
+    const rows = visible.value.map((c) => field(c.front) + '\t' + field(c.back));
+    download('NodeMD-Anki.txt', ['#separator:tab', '#html:false', ...rows].join('\n'));
+}
 const linked = computed(() => new Set(deck.value.map((c) => c.note_id)));
 watch(linked, (ids) => {
     if (source.value && !ids.has(source.value)) source.value = '';
@@ -218,6 +224,13 @@ function dueLabel(time: number) {
                             <h2>
                                 Flashcards <small>{{ visible.length }}</small>
                             </h2>
+                            <Btn
+                                v-if="visible.length"
+                                class="ml-auto"
+                                icon="Download"
+                                label="Export cards for Anki"
+                                @click="exportCards"
+                            />
                             <select
                                 v-if="deck.length"
                                 v-model="source"
