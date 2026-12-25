@@ -19,5 +19,7 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
     Route::get('/api/workspace', [WorkspaceController::class, 'show'])->name('workspace.show');
+    Route::get('/api/workspace/notes/{note}/versions/{version?}', [WorkspaceController::class, 'versions'])
+        ->where('note', '[a-zA-Z0-9_-]{1,80}')->whereNumber('version')->name('workspace.versions');
     Route::patch('/api/workspace', [WorkspaceController::class, 'update'])->name('workspace.update');
 });

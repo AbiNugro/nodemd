@@ -20,6 +20,7 @@ import {
 } from './store';
 import { blank, note, states, types, uid } from './types';
 import Search from './Search.vue';
+import Versions from './Versions.vue';
 import Recovery from './Recovery.vue';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
 const d = ui.dialog,
@@ -182,11 +183,12 @@ function routerReady() {
         ref="dialog"
         :role="danger ? 'alertdialog' : 'dialog'"
         :aria-label="d"
-        :class="{ palette: d === 'Search', historyDialog: d === 'Recover drafts' }"
+        :class="{ palette: d === 'Search', historyDialog: d === 'Version history' || d === 'Recover drafts' }"
         @cancel.prevent="close"
         @click.self="close"
     >
         <Search v-if="d === 'Search'" />
+        <Versions v-else-if="d === 'Version history'" :n="p" />
         <Recovery v-else-if="d === 'Recover drafts'" />
         <form v-else @submit.prevent="submit">
             <div class="flex items-center justify-between">

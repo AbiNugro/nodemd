@@ -96,6 +96,9 @@ class WorkspaceStore
             if (empty($changes[$key])) {
                 continue;
             }
+            if ($key === 'notes') {
+                $this->archiveVersions($workspace, $changes[$key]);
+            }
             $sort = $this->rows($workspace, $table)->pluck('sort_index', 'id')->all();
             $next = $sort ? max($sort) + 1 : 0;
             $rows = [];
@@ -137,6 +140,56 @@ class WorkspaceStore
                 DB::table('note_tag')->insert($batch);
             }
         }
+    }
+
+    /** @param  list<array{id: string, name: string, body: string}>  $notes */
+    private function archiveVersions(Workspace $workspace, array $notes): void
+    {
+        $pending = array_column($notes, null, 'id');
+        $previous = $this->rows($workspace, 'notes')->whereIn('id', array_keys($pending))
+            ->get(['id', 'name', 'body']);
+        $versions = [];
+        foreach ($previous as $note) {
+            $next = $pending[$note->id] ?? null;
+            if (! $next) {
+                $this->invalid('Note IDs must match exactly.');
+            }
+            if ($note->name !== $next['name'] || $note->body !== $next['body']) {
+                $versions[] = [
+                    'workspace_id' => $workspace->id,
+                    'note_id' => $note->id,
+                    'name' => $note->name,
+                    'body' => $note->body,
+                    'archived_at' => now()->getTimestampMs(),
+                ];
+            }
+        }
+        if (! $versions) {
+            return;
+        }
+        DB::table('note_versions')->insert($versions);
+        $ranked = $this->rows($workspace, 'note_versions')
+            ->whereIn('note_id', array_column($versions, 'note_id'))
+            ->selectRaw('id, row_number() over (partition by note_id order by id desc) as version_number');
+        $expired = DB::query()->fromSub($ranked, 'ranked')->where('version_number', '>', 30)->pluck('id');
+        if ($expired->isNotEmpty()) {
+            $this->rows($workspace, 'note_versions')->whereIn('id', $expired)->delete();
+        }
+    }
+
+    public function versions(User $user, string $note, ?int $version): array
+    {
+        $workspace = $user->workspace()->firstOrFail();
+        abort_unless($this->rows($workspace, 'notes')->where('id', $note)->exists(), 404);
+        $query = $this->rows($workspace, 'note_versions')->where('note_id', $note);
+        if ($version !== null) {
+            $snapshot = $query->where('id', $version)->first(['id', 'name', 'body', 'archived_at']);
+            abort_unless($snapshot, 404);
+
+            return (array) $snapshot;
+        }
+
+        return $query->orderByDesc('id')->limit(30)->get(['id', 'name', 'archived_at'])->all();
     }
 
     // Validate the final graph inside the transaction, including rows omitted from the patch.

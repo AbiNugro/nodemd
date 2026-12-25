@@ -417,6 +417,7 @@ export function actions(e: MouseEvent, n: Note) {
         ['FileText', 'Open note', () => openNote(n)],
         ['Star', n.favorite ? 'Remove favorite' : 'Add favorite', () => (n.favorite = !n.favorite)],
         ['SquarePen', 'Rename', () => modal('Rename', n)],
+        ['History', 'Version history', () => modal('Version history', n)],
         ['Activity', 'Learning status', () => modal('Learning status', [n])],
         ['Tags', 'Edit tags', () => modal('Edit tags', [n])],
         ['FolderInput', 'Move', () => modal('Move', [n])],

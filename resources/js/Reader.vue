@@ -240,6 +240,7 @@ function drag(e: PointerEvent) {
                         <I name="Tags" />{{ n.tags.join(', ') || 'Edit tags' }}
                     </button>
                     <div><Status :n="n" /></div>
+                    <button @click="modal('Version history', n)"><I name="History" />Version history</button>
                     <small
                         >Created {{ new Date(n.created).toLocaleDateString() }}<br />Modified
                         {{ new Date(n.updated).toLocaleDateString() }}<br />{{ words(n) }} words ·

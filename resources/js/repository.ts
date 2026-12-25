@@ -8,8 +8,8 @@ let pending = Promise.resolve();
 const collections = ['spaces', 'categories', 'tags', 'notes', 'edges'] as const;
 
 export class Conflict extends Error {}
-async function request(patch?: string) {
-    const response = await fetch('/api/workspace', {
+async function request(patch?: string, path = '') {
+    const response = await fetch('/api/workspace' + path, {
         method: patch ? 'PATCH' : 'GET',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -28,6 +28,7 @@ async function request(patch?: string) {
         throw new Conflict(
             'Another tab saved changes. Reload to review your drafts alongside the latest notes.',
         );
+    if (response.status === 404) throw Error('This note or version is no longer available.');
     if (response.status === 413) throw Error('Upload too large. Try fewer or smaller files.');
     if (response.status === 422) throw Error((await response.json()).message);
     if (!response.ok) throw Error('Server unavailable. Retry or export your work.');
@@ -82,6 +83,12 @@ export const repository = {
             const original = saved.get(n.id);
             return !n.deleted && (!original || original.name !== n.name || original.body !== n.body);
         });
+    },
+    versions(note: string, version?: number) {
+        return request(
+            undefined,
+            '/notes/' + encodeURIComponent(note) + '/versions' + (version ? '/' + version : ''),
+        );
     },
     async load(): Promise<Snapshot> {
         server = await request();

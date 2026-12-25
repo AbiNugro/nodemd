@@ -29,6 +29,7 @@ class WorkspaceTest extends TestCase
 
     public function test_guests_are_denied(): void
     {
+        $this->getJson('/api/workspace/notes/n1/versions')->assertUnauthorized();
         $this->getJson('/api/workspace')->assertUnauthorized();
         $this->patchJson('/api/workspace', [])->assertUnauthorized();
     }
@@ -111,6 +112,49 @@ class WorkspaceTest extends TestCase
         $other['changes']['notes'][0]['name'] = 'Private';
         $this->patchJson('/api/workspace', $other)->assertOk();
         $this->actingAs($one)->withHeader('X-Account-Id', (string) $one->id)->getJson('/api/workspace')->assertJsonPath('data.notes.0.name', 'First');
+    }
+
+    public function test_note_versions_are_private_and_only_archive_committed_title_or_body_changes(): void
+    {
+        [$owner, $other] = User::factory()->count(2)->create();
+        $url = '/api/workspace/notes/n1/versions';
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $this->patchJson('/api/workspace', $this->changes())->assertOk();
+        $note = $this->changes()['changes']['notes'][0];
+        $note['favorite'] = false;
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['notes' => [$note]]])->assertOk();
+        $this->getJson($url)->assertExactJson([]);
+
+        $note['body'] = 'New body';
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['notes' => [$note]]])->assertConflict();
+        $this->patchJson('/api/workspace', ['revision' => 2, 'changes' => ['notes' => [$note]], 'remove' => ['spaces' => ['s1']]])->assertUnprocessable();
+        $this->getJson($url)->assertExactJson([]);
+        $this->patchJson('/api/workspace', ['revision' => 2, 'changes' => ['notes' => [$note]]])->assertOk();
+        $version = $this->getJson($url)->assertJsonCount(1)->assertJsonMissingPath('0.body')->json('0.id');
+        $this->getJson("$url/$version")->assertJsonPath('body', "  indented\r\n\n")->assertJsonPath('name', 'First');
+        $this->getJson("/api/workspace/notes/n2/versions/$version")->assertNotFound();
+
+        $this->actingAs($other)->getJson($url)->assertForbidden();
+        $this->withHeader('X-Account-Id', (string) $other->id)->patchJson('/api/workspace', $this->changes())->assertOk();
+        $this->getJson($url)->assertExactJson([]);
+        $this->getJson("$url/$version")->assertNotFound();
+    }
+
+    public function test_only_thirty_versions_are_retained_until_permanent_deletion(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $this->patchJson('/api/workspace', $this->changes())->assertOk();
+        $note = $this->changes()['changes']['notes'][0];
+        for ($revision = 1; $revision <= 31; $revision++) {
+            $note['name'] = "Title $revision";
+            $this->patchJson('/api/workspace', ['revision' => $revision, 'changes' => ['notes' => [$note]]])->assertOk();
+        }
+        $this->getJson('/api/workspace/notes/n1/versions')->assertJsonCount(30)
+            ->assertJsonPath('0.name', 'Title 30')->assertJsonPath('29.name', 'Title 1');
+        $this->assertDatabaseCount('note_versions', 30);
+        $this->patchJson('/api/workspace', ['revision' => 32, 'remove' => ['notes' => ['n1'], 'edges' => ['e1']]])->assertOk();
+        $this->assertDatabaseCount('note_versions', 0);
     }
 
     public function test_invalid_hierarchy_and_dangling_links_are_atomic(): void
