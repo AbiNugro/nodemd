@@ -2,7 +2,7 @@
 import { defineAsyncComponent, watchEffect, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { nav } from './types';
 import { droppedSources } from './markdownImport';
-import { runClock } from './study';
+import { timer, clockText, runClock } from './study';
 import { drafts, draftError, protectedLocally } from './drafts';
 import {
     db,
@@ -239,6 +239,14 @@ onUnmounted(() => {
                     }}</strong>
                 </div>
                 <div class="grow" />
+                <button
+                    v-if="timer && ui.page !== 'Study'"
+                    class="timerLink"
+                    @click="go('Study')"
+                    :aria-label="'Study timer ' + clockText"
+                >
+                    <I :name="timer.deadline ? 'Clock3' : 'Pause'" :size="15" />{{ clockText }}
+                </button>
                 <Btn icon="Search" label="Search · Ctrl K" @click="modal('Search')" />
                 <template v-if="current"
                     ><Btn

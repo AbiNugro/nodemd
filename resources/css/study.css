@@ -1,5 +1,12 @@
-.studyCount {
+.studyCount,
+.timerLink {
     color: var(--accent);
+}
+.timerLink {
+    background: var(--active);
+    padding: 4px 8px;
+    font-size: 0.9rem;
+    flex: none;
 }
 .connectionCount {
     display: inline-flex;
@@ -12,7 +19,7 @@
 }
 .studyGrid {
     display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(265px, 32%);
     gap: 0 24px;
     margin-top: 26px;
 }
@@ -57,10 +64,50 @@
 .studyHero button {
     margin-top: 24px;
 }
+.focusTimer {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    padding: 20px 12px;
+    text-align: center;
+}
+.focusTimer h2,
 .sessionRow {
     display: flex;
     align-items: center;
     gap: 10px;
+}
+.timerRing {
+    width: 120px;
+    height: 120px;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+.timerRing svg {
+    position: absolute;
+    inset: 0;
+    transform: rotate(-90deg);
+    fill: none;
+    stroke-width: 4px;
+    stroke-linecap: round;
+    pointer-events: none;
+}
+.timerRing strong,
+.timerRing input[type='number'] {
+    font-size: 1.72rem;
+    font-weight: 620;
+}
+.timerRing input[type='number'] {
+    width: 80px;
+    padding: 0 0 0 13px;
+    border: 0;
+    text-align: center;
+    background: var(--sub);
 }
 .cardLibrary select {
     max-width: 50%;
@@ -199,6 +246,42 @@
     }
     .cardStack {
         right: 1%;
+    }
+    .focusTimer {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        justify-items: center;
+        gap: 10px 6px;
+        padding: 14px 8px;
+        margin-top: 14px;
+    }
+    .focusTimer h2 {
+        font-size: 1rem;
+    }
+    .timerRing {
+        grid-column: 1;
+        grid-row: 1 / span 3;
+        width: 88px;
+        height: 88px;
+    }
+    .timerRing strong,
+    .timerRing input[type='number'] {
+        font-size: 1.25rem;
+    }
+    .timerRing input[type='number'] {
+        width: 58px;
+        padding: 0;
+        appearance: textfield;
+    }
+    .timerRing input::-webkit-inner-spin-button {
+        appearance: none;
+    }
+    .focusTimer .btn {
+        padding: 7px;
+        gap: 4px;
+    }
+    .focusTimer .btn svg {
+        display: none;
     }
     .cardRow {
         padding: 8px;

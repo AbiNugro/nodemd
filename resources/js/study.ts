@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue';
-import { db, notes, prefs } from './store';
+import { db, notes, prefs, notify } from './store';
+import { account } from './repository';
 import { uid, type Flashcard, type Rating, type StudySession } from './types';
 
 export const now = ref(Date.now());
@@ -63,10 +64,91 @@ export function duration(seconds: number) {
     return [Math.floor(seconds / 60), seconds % 60].map((v) => String(v).padStart(2, '0')).join(':');
 }
 
+type Timer = {
+    session: StudySession;
+    total: number;
+    deadline: number;
+    pausedMs: number;
+    break: boolean;
+};
+const timerKey = 'nodemd-timer-' + account.account;
+export const timer = ref<Timer>();
+export const breakReady = ref('');
+export const remaining = computed(() => {
+    const t = timer.value;
+    if (!t) return 0;
+    return t.deadline ? Math.max(0, Math.min(t.total, t.deadline - now.value)) : t.pausedMs;
+});
+export const clockText = computed(() => duration(Math.ceil(remaining.value / 1000)));
+
+function rememberTimer() {
+    try {
+        if (timer.value) sessionStorage.setItem(timerKey, JSON.stringify(timer.value));
+        else sessionStorage.removeItem(timerKey);
+    } catch {
+        notify('Timer storage unavailable. Keep this tab open.');
+    }
+}
+export function cancelTimer(space?: string) {
+    if (!space || space === breakReady.value) breakReady.value = '';
+    if (space && space !== timer.value?.session.space) return;
+    timer.value = undefined;
+    rememberTimer();
+}
+export function startTimer(minutes: number, rest = false) {
+    if (timer.value || !Number.isInteger(minutes) || minutes < 1 || minutes > 120) return;
+    const session = newSession('Focus');
+    const total = minutes * 60000;
+    now.value = session.started;
+    breakReady.value = '';
+    timer.value = { session, total, deadline: session.started + total, pausedMs: 0, break: rest };
+    rememberTimer();
+}
+export function toggleTimer() {
+    tick();
+    const t = timer.value;
+    if (!t) return;
+    if (t.deadline) {
+        t.pausedMs = remaining.value;
+        t.deadline = 0;
+    } else t.deadline = now.value + t.pausedMs;
+    rememberTimer();
+}
+export function finishTimer() {
+    const t = timer.value;
+    if (!t) return;
+    now.value = Date.now();
+    const { session, total, deadline } = t;
+    const elapsed = Math.round((total - remaining.value) / 1000);
+    cancelTimer();
+    if (t.break) {
+        notify('Break finished');
+        return;
+    }
+    if (elapsed && !db.sessions.some((s) => s.id === session.id)) {
+        session.seconds = elapsed;
+        session.ended = Math.max(session.started, Math.min(now.value, deadline || now.value));
+        db.sessions.push(session);
+        breakReady.value = session.space;
+        notify('Focus session complete · ' + duration(elapsed));
+    }
+}
 function tick() {
     now.value = Date.now();
+    if (timer.value?.deadline && !remaining.value) finishTimer();
 }
 export function runClock() {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(timerKey) || 'null') as Timer | null;
+        if (
+            saved &&
+            db.spaces.some((s) => s.id === saved.session.space) &&
+            !db.sessions.some((s) => s.id === saved.session.id)
+        )
+            timer.value = saved;
+    } catch {
+        cancelTimer();
+    }
     tick();
     const handle = window.setInterval(tick, 1000);
     document.addEventListener('visibilitychange', tick);

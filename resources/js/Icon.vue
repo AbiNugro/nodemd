@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import {
+    Play,
+    Pause,
     House,
     Files,
     Waypoints,
@@ -127,6 +129,8 @@ import {
     EllipsisVertical,
 } from '@lucide/vue';
 const icons = {
+    Play,
+    Pause,
     House,
     Files,
     Waypoints,

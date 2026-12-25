@@ -7,10 +7,19 @@ import {
     now,
     history,
     sources,
+    timer,
+    clockText,
+    remaining,
+    startTimer,
+    toggleTimer,
+    finishTimer,
+    cancelTimer,
     duration,
+    breakReady,
 } from './study';
 import Review from './Review.vue';
 
+const minutes = ref(25);
 const source = ref('');
 const expanded = ref('');
 const limit = ref(10);
@@ -19,7 +28,11 @@ const linked = computed(() => new Set(deck.value.map((c) => c.note_id)));
 watch(linked, (ids) => {
     if (source.value && !ids.has(source.value)) source.value = '';
 });
+const validMinutes = computed(
+    () => Number.isInteger(minutes.value) && minutes.value >= 1 && minutes.value <= 120,
+);
 const upcoming = computed(() => deck.value.find((c) => c.due > now.value));
+const timerSpace = computed(() => db.spaces.find((s) => s.id === timer.value?.session.space));
 const today = computed(() => new Date(now.value).toDateString());
 const totals = computed(() => {
     let seconds = 0,
@@ -65,7 +78,8 @@ function dueLabel(time: number) {
                     </button>
                 </div>
                 <p class="mt-2">
-                    Today · {{ totals.reviews }} {{ totals.reviews === 1 ? 'card' : 'cards' }} reviewed
+                    Today · {{ totals.reviews }} {{ totals.reviews === 1 ? 'card' : 'cards' }} reviewed ·
+                    {{ Math.floor(totals.seconds / 60) }} min focused
                 </p>
                 <div class="studyGrid">
                     <section class="paper studyHero">
@@ -141,6 +155,64 @@ function dueLabel(time: number) {
                             Browse notes <I name="ArrowRight" />
                         </button>
                     </section>
+                    <section class="paper focusTimer">
+                        <h2><I name="Clock3" />{{ timer?.break ? 'Short break' : 'Focus session' }}</h2>
+                        <small v-if="timer && timer.session.space !== prefs.space" class="truncate w-full">{{
+                            timerSpace?.name
+                        }}</small>
+                        <div class="timerRing">
+                            <svg viewBox="0 0 100 100" aria-hidden="true">
+                                <circle cx="50" cy="50" r="46" stroke="var(--sub)" />
+                                <circle
+                                    cx="50"
+                                    cy="50"
+                                    r="46"
+                                    stroke="var(--accent)"
+                                    pathLength="100"
+                                    stroke-dasharray="100"
+                                    :stroke-dashoffset="timer ? 100 * (1 - remaining / timer.total) : 0"
+                                />
+                            </svg>
+                            <template v-if="timer">
+                                <strong role="timer">{{ clockText }}</strong>
+                                <small>{{
+                                    !timer.deadline ? 'Paused' : timer.break ? 'Rest' : 'Focusing'
+                                }}</small>
+                            </template>
+                            <template v-else>
+                                <input
+                                    aria-label="Focus minutes"
+                                    type="number"
+                                    v-model.number="minutes"
+                                    min="1"
+                                    max="120"
+                                    required
+                                />
+                                <small>{{ validMinutes ? 'minutes' : '1–120 min' }}</small>
+                            </template>
+                        </div>
+                        <div v-if="timer" class="flex items-center gap-2">
+                            <button class="btn" @click="toggleTimer">
+                                <I :name="timer.deadline ? 'Pause' : 'Play'" :size="14" />{{
+                                    timer.deadline ? 'Pause' : 'Resume'
+                                }}
+                            </button>
+                            <button class="btn" @click="finishTimer">Finish</button>
+                            <Btn icon="X" label="Discard timer" @click="cancelTimer()" />
+                        </div>
+                        <div v-else class="flex flex-wrap gap-2 justify-center">
+                            <button class="btn" :disabled="!validMinutes" @click="startTimer(minutes)">
+                                <I name="Play" :size="15" />Start focus
+                            </button>
+                            <button
+                                v-if="breakReady === prefs.space"
+                                class="link"
+                                @click="startTimer(5, true)"
+                            >
+                                5 min break
+                            </button>
+                        </div>
+                    </section>
                     <section class="cardLibrary">
                         <div class="sectionHead">
                             <h2>
@@ -214,7 +286,7 @@ function dueLabel(time: number) {
                     <section>
                         <div class="sectionHead"><h2>Recent sessions</h2></div>
                         <p v-if="!history.length" class="paper p-5">
-                            Completed card reviews will appear here.
+                            Completed focus sessions and card reviews will appear here.
                         </p>
                         <div class="paper" v-else>
                             <div class="sessionRow" v-for="s in history.slice(0, 5)" :key="s.id">

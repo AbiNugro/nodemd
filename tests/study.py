@@ -1,4 +1,4 @@
-"""Exercise scheduling, reviews, and backups on a fresh NodeMD account."""
+"""Exercise scheduling, timer recovery, and backups on a fresh NodeMD account."""
 import json
 from playwright.sync_api import sync_playwright, expect
 from browser_account import register, create_space, import_notes
@@ -61,6 +61,30 @@ with sync_playwright() as pw:
     expect(page.locator(".cardRow")).to_have_count(4)
     page.clock.fast_forward(605000)
     expect(page.locator(".studyHero")).to_contain_text("1 card due")
+    button("Start focus").click()
+    page.clock.fast_forward(65000)
+    button("Pause").click()
+    paused = page.locator('[role="timer"]').inner_text()
+    navigate("Home")
+    page.clock.fast_forward(60000)
+    expect(page.locator(".timerLink")).to_have_text(paused)
+    page.locator(".timerLink").click()
+    page.reload(wait_until="networkidle")
+    expect(page.locator('[role="timer"]')).to_have_text(paused)
+    button("Resume").click()
+    page.clock.fast_forward(2000)
+    button("Finish").click()
+    expect(page.locator(".sessionRow")).to_have_count(2)
+    button("5 min break").click()
+    page.clock.fast_forward(301000)
+    expect(button("Start focus")).to_be_visible()
+    expect(page.locator(".sessionRow")).to_have_count(2)
+    page.get_by_label("Focus minutes").fill("1")
+    button("Start focus").click()
+    navigate("Home")
+    page.clock.fast_forward(62000)
+    navigate("Study")
+    expect(page.locator(".sessionRow")).to_have_count(3)
     button("Settings").click()
     button("Workspace Data").click()
     with page.expect_download() as backup:
@@ -68,12 +92,14 @@ with sync_playwright() as pw:
     data = json.loads(backup.value.path().read_text(encoding="utf8"))
     assert [c["interval_days"] for c in data["cards"]] == [0, 1, 2, 4]
     assert data["cards"][0]["due"] - data["cards"][0]["last_review"] == 600000
+    assert 66 <= data["sessions"][1]["seconds"] <= 75
+    assert data["sessions"][2]["seconds"] == 60
     page.locator("input[type=file]").set_input_files({
         "name": "NodeMD.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()
     })
     button("Confirm").click()
     navigate("Study")
-    expect(page.locator(".sessionRow")).to_have_count(1)
+    expect(page.locator(".sessionRow")).to_have_count(3)
     button("Toggle theme").click()
     page.set_viewport_size({"width": 360, "height": 800})
     assert page.locator(".scroll:has(.studyPage)").evaluate("el => el.scrollWidth <= el.clientWidth")
@@ -100,7 +126,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(1100)
     page.reload(wait_until="networkidle")
     expect(page.locator(".cardRow")).to_have_count(3)
-    expect(page.locator(".sessionRow")).to_have_count(2)
+    expect(page.locator(".sessionRow")).to_have_count(4)
     assert not errors, errors
-    print("Flashcards, scheduling, backup, mobile review passed")
+    print("Flashcards, scheduling, focus and break timers, backup, mobile review passed")
     browser.close()

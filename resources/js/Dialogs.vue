@@ -23,6 +23,7 @@ import Search from './Search.vue';
 import Versions from './Versions.vue';
 import Recovery from './Recovery.vue';
 import CardForm from './CardForm.vue';
+import { cancelTimer } from './study';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
 const d = ui.dialog,
     p = ui.payload,
@@ -143,12 +144,14 @@ function submit() {
         prefs.tabs = prefs.tabs.filter((id) => db.notes.some((n) => n.id === id));
         if (d === 'Delete space') {
             db.sessions = db.sessions.filter((session) => session.space !== p.id);
+            cancelTimer(p.id);
             db.spaces = db.spaces.filter((i) => i !== p);
             const nextSpace = db.spaces[0]?.id ?? '';
             if (prefs.defaultSpace === p.id) prefs.defaultSpace = nextSpace;
             if (prefs.space === p.id) switchSpace(nextSpace);
         }
     } else if (danger) {
+        cancelTimer();
         Object.assign(db, d === 'Replace workspace' ? p : emptyWorkspace());
         prefs.tabs = [];
         prefs.pins = [];

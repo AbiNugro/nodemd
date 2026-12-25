@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { ratings, type Rating } from './types';
 import { ui, go } from './store';
-import { due, duration, interval, newSession, rate, sources } from './study';
+import { clockText, due, duration, interval, newSession, rate, sources, timer } from './study';
 
 const cards = due.value.slice();
 const index = ref(0);
@@ -57,6 +57,7 @@ onUnmounted(() => window.removeEventListener('keydown', shortcut));
     <section class="reviewSession">
         <div class="pageHead">
             <h1 class="grow">Card review</h1>
+            <small v-if="timer" class="studyCount" role="timer">{{ clockText }}</small>
             <button class="btn" @click="go('Study')">{{ current ? 'End review' : 'Back to Study' }}</button>
         </div>
         <template v-if="current">
