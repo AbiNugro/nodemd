@@ -7,3 +7,11 @@
 .noteTools .connectionCount {
     margin-left: -6px;
 }
+@media (max-width: 767px) {
+    .noteTools .connectionCount {
+        min-height: 36px;
+    }
+    .cardLibrary select {
+        max-width: 36%;
+    }
+}

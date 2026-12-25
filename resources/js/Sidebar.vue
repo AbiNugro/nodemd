@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { due } from './study';
 import {
     ui,
     prefs,
@@ -54,13 +55,16 @@ function spaces(e: MouseEvent) {
             </div>
             <nav class="cluster">
                 <button
-                    v-for="key in ['Home', 'All Notes', 'Graph View', 'Learning Roadmap']"
+                    v-for="key in ['Home', 'All Notes', 'Graph View', 'Learning Roadmap', 'Study']"
                     :class="{ active: ui.page === key }"
                     :aria-current="ui.page === key ? 'page' : undefined"
                     @click="go(String(key))"
                 >
                     <I :name="nav[key]" />{{ key
                     }}<small class="ml-auto" v-if="key === 'All Notes'">{{ notes.length }}</small>
+                    <small class="ml-auto studyCount" v-if="key === 'Study' && due.length"
+                        >{{ due.length }} due</small
+                    >
                 </button>
             </nav>
             <div class="groupTitle">

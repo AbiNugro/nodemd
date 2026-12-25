@@ -134,8 +134,8 @@ async function load(file: File) {
                     >
                     <div v-if="ui.setting === 'Workspace Data'" class="grid gap-4">
                         <p>
-                            Notes, connections and preferences are saved to your account. Export a copy before
-                            replacing your workspace.
+                            Your backup includes notes, connections, flashcards and study
+                            history. Export a copy before replacing your workspace.
                         </p>
                         <button class="btn" @click="exportWorkspace">Export workspace</button
                         ><label

@@ -15,7 +15,9 @@ class SaveWorkspaceRequest extends FormRequest
     public function rules(): array
     {
         $id = ['required', 'string', 'regex:/^[a-zA-Z0-9_-]{1,80}$/D'];
-        $sets = 'array:spaces,categories,tags,notes,edges';
+        $sets = 'array:spaces,categories,tags,notes,edges,cards,sessions';
+        $timestamp = ['required', 'integer:strict', 'between:0,8640000000000000'];
+        $count = ['required', 'integer:strict', 'between:0,2147483647'];
         $rules = [
             'revision' => ['required', 'integer', 'min:0'],
             'activity' => ['sometimes', 'array', 'list'],
@@ -28,6 +30,27 @@ class SaveWorkspaceRequest extends FormRequest
             'remove' => ['sometimes', $sets],
             'remove.*' => ['array', 'list'],
             'remove.*.*' => $id,
+            'changes.cards.*' => ['array:id,note_id,front,back,due,interval_days,reviews,last_review,rating'],
+            'changes.cards.*.id' => $id,
+            'changes.cards.*.note_id' => $id,
+            'changes.cards.*.front' => ['required', 'string', 'max:2000'],
+            'changes.cards.*.back' => ['required', 'string', 'max:32000'],
+            'changes.cards.*.due' => $timestamp,
+            'changes.cards.*.interval_days' => ['required', 'integer:strict', 'between:0,365'],
+            'changes.cards.*.reviews' => $count,
+            'changes.cards.*.last_review' => $timestamp,
+            'changes.cards.*.rating' => ['required', Rule::in(['New', 'Again', 'Hard', 'Good', 'Easy'])],
+            'changes.sessions.*' => ['array:id,space,kind,started,ended,seconds,again,hard,good,easy'],
+            'changes.sessions.*.id' => $id,
+            'changes.sessions.*.space' => $id,
+            'changes.sessions.*.kind' => ['required', Rule::in(['Focus', 'Review'])],
+            'changes.sessions.*.started' => $timestamp,
+            'changes.sessions.*.ended' => [...$timestamp, 'gte:changes.sessions.*.started'],
+            'changes.sessions.*.seconds' => $count,
+            'changes.sessions.*.again' => $count,
+            'changes.sessions.*.hard' => $count,
+            'changes.sessions.*.good' => $count,
+            'changes.sessions.*.easy' => $count,
             'changes.edges.*' => ['array:id,from,to,type,description'],
             'changes.edges.*.id' => $id,
             'changes.edges.*.from' => $id,

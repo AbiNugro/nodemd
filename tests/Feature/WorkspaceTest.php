@@ -27,6 +27,36 @@ class WorkspaceTest extends TestCase
         ];
     }
 
+    public function test_study_progress_is_private_and_follows_its_source(): void
+    {
+        [$owner, $other] = User::factory()->count(2)->create();
+        $patch = $this->changes();
+        $card = ['id' => 'q1', 'note_id' => 'n1', 'front' => 'Question?', 'back' => 'Answer', 'rating' => 'Good', 'due' => 86401000, 'last_review' => 1000, 'interval_days' => 1, 'reviews' => 1];
+        $session = ['id' => 'r1', 'space' => 's1', 'kind' => 'Review', 'started' => 100, 'ended' => 1000, 'seconds' => 1, 'again' => 0, 'hard' => 0, 'good' => 1, 'easy' => 0];
+        $patch['changes']['cards'] = [$card];
+        $patch['changes']['sessions'] = [$session];
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $this->patchJson('/api/workspace', $patch)->assertOk();
+        $this->patchJson('/api/workspace', $patch)->assertConflict();
+        $this->getJson('/api/workspace')->assertJson(['data' => ['cards' => [$card], 'sessions' => [$session]]]);
+
+        $this->actingAs($other)->withHeader('X-Account-Id', (string) $other->id);
+        $this->patchJson('/api/workspace', ['revision' => 0, 'changes' => ['cards' => [$card]]])->assertUnprocessable();
+        $this->patchJson('/api/workspace', ['revision' => 0, 'changes' => ['sessions' => [$session]]])->assertUnprocessable();
+        $this->patchJson('/api/workspace', $this->changes())->assertOk();
+        $this->getJson('/api/workspace')->assertJsonPath('data.cards', [])->assertJsonPath('data.sessions', []);
+
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $card['rating'] = 'Invalid';
+        $session['ended'] = 0;
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['cards' => [$card], 'sessions' => [$session]]])
+            ->assertJsonValidationErrors(['changes.cards.0.rating', 'changes.sessions.0.ended']);
+        $this->patchJson('/api/workspace', ['revision' => 1, 'remove' => ['notes' => ['n1', 'n2'], 'edges' => ['e1']]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonPath('data.cards', [])->assertJsonCount(1, 'data.sessions');
+        $this->patchJson('/api/workspace', ['revision' => 2, 'remove' => ['spaces' => ['s1'], 'categories' => ['c1']]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonPath('data.sessions', []);
+    }
+
     public function test_guests_are_denied(): void
     {
         $this->getJson('/api/workspace/notes/n1/versions')->assertUnauthorized();

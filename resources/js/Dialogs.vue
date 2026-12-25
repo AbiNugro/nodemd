@@ -22,6 +22,7 @@ import { blank, note, states, types, uid } from './types';
 import Search from './Search.vue';
 import Versions from './Versions.vue';
 import Recovery from './Recovery.vue';
+import CardForm from './CardForm.vue';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
 const d = ui.dialog,
     p = ui.payload,
@@ -128,16 +129,20 @@ function submit() {
         db.tags = db.tags.filter((t) => t !== p);
         db.notes.forEach((n) => (n.tags = n.tags.filter((t) => t !== p.name)));
     } else if (d === 'Delete relationship') db.edges = db.edges.filter((e) => e.id !== p.id);
+    else if (d === 'Delete flashcard') db.cards = db.cards.filter((card) => card.id !== p.id);
     else if (d === 'Delete space' || d === 'Delete permanently') {
         const remove = (i) =>
             d === 'Delete space' ? i.space === p.id : p.some((o) => o.id === i.id || within(i, o.id));
         db.notes = db.notes.filter((i) => !remove(i));
+        const remaining = new Set(db.notes.map((n) => n.id));
+        db.cards = db.cards.filter((card) => remaining.has(card.note_id));
         db.categories = db.categories.filter((i) => !remove(i));
         db.edges = db.edges.filter(
             (e) => db.notes.some((n) => n.id === e.from) && db.notes.some((n) => n.id === e.to),
         );
         prefs.tabs = prefs.tabs.filter((id) => db.notes.some((n) => n.id === id));
         if (d === 'Delete space') {
+            db.sessions = db.sessions.filter((session) => session.space !== p.id);
             db.spaces = db.spaces.filter((i) => i !== p);
             const nextSpace = db.spaces[0]?.id ?? '';
             if (prefs.defaultSpace === p.id) prefs.defaultSpace = nextSpace;
@@ -190,6 +195,7 @@ function routerReady() {
         <Search v-if="d === 'Search'" />
         <Versions v-else-if="d === 'Version history'" :n="p" />
         <Recovery v-else-if="d === 'Recover drafts'" />
+        <CardForm v-else-if="d === 'New flashcard' || d === 'Edit flashcard'" />
         <form v-else @submit.prevent="submit">
             <div class="flex items-center justify-between">
                 <h2>{{ d }}</h2>
@@ -214,7 +220,14 @@ function routerReady() {
                             ? 'replace your account workspace'
                             : d.toLowerCase().replace(' permanently', '')
                     }}
-                    {{ p?.name || '' }}. This action cannot be undone.
+                    {{ p?.name || '' }}.
+                    <template v-if="d === 'Delete permanently'"
+                        >Linked flashcards will also be deleted.</template
+                    >
+                    <template v-if="d === 'Delete space'"
+                        >This includes its flashcards and study history.</template
+                    >
+                    This action cannot be undone.
                 </p>
                 <label v-if="details || d === 'New note' || d === 'Rename'"
                     >{{ d === 'New note' ? 'Note title' : 'Name'

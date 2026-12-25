@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { due } from './study';
 import {
     db,
     space,
@@ -144,13 +145,26 @@ const previewEdges = computed(() =>
                     <div class="sectionHead">
                         <h2>
                             Review Today
-                            <small v-if="review.length">{{ review.length }}</small>
+                            <small v-if="review.length || due.length">{{ review.length + due.length }}</small>
                         </h2>
                         <button v-if="review.length" @click="roadmap('Needs Review')">
                             View all<I name="ArrowRight" :size="15" />
                         </button>
+                        <button v-else-if="!due.length" @click="go('Study')">
+                            Study<I name="ArrowRight" :size="15" />
+                        </button>
                     </div>
-                    <div v-if="review.length" class="paper reviewList">
+                    <div v-if="review.length || due.length" class="paper reviewList">
+                        <div class="recentRow" v-if="due.length">
+                            <button class="grow min-w-0" @click="go('Study', 'review')">
+                                <span class="tile studyCount"><I name="Layers" /></span>
+                                <span
+                                    >{{ due.length }}
+                                    {{ due.length === 1 ? 'flashcard' : 'flashcards' }} due</span
+                                >
+                                <I name="ArrowRight" class="ml-auto" :size="16" />
+                            </button>
+                        </div>
                         <div v-for="n in review.slice(0, 3)" :key="n.id" class="recentRow">
                             <button class="grow min-w-0" @click="openNote(n, $event)">
                                 <span class="tile" :style="{ color: cat(n.parent)?.color || 'var(--accent)' }"

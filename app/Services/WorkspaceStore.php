@@ -11,7 +11,10 @@ use Illuminate\Validation\ValidationException;
 
 class WorkspaceStore
 {
-    private const TABLES = ['spaces' => 'spaces', 'categories' => 'categories', 'tags' => 'tags', 'notes' => 'notes', 'edges' => 'relationships'];
+    private const TABLES = [
+        'spaces' => 'spaces', 'categories' => 'categories', 'tags' => 'tags',
+        'notes' => 'notes', 'edges' => 'relationships', 'cards' => 'flashcards', 'sessions' => 'study_sessions',
+    ];
 
     private function rows(Workspace $workspace, string $table): Builder
     {
@@ -128,6 +131,14 @@ class WorkspaceStore
             if ($key === 'notes') {
                 $this->archiveVersions($workspace, $changes[$key]);
             }
+            if (in_array($key, ['cards', 'sessions'], true)) {
+                [$parent, $column] = $key === 'sessions' ? ['spaces', 'space'] : ['notes', 'note_id'];
+                $references = array_unique(array_column($changes[$key], $column));
+                $known = $this->rows($workspace, $parent)->whereIn('id', $references)->pluck('id')->all();
+                if (array_diff($references, $known)) {
+                    $this->invalid('Study data requires a valid source in this workspace.');
+                }
+            }
             $sort = $this->rows($workspace, $table)->pluck('sort_index', 'id')->all();
             $next = $sort ? max($sort) + 1 : 0;
             $rows = [];
@@ -136,7 +147,10 @@ class WorkspaceStore
                 if (isset($rows[$id])) {
                     $this->invalid('Duplicate item ID.');
                 }
-                $row = ['workspace_id' => $workspace->id, 'sort_index' => $sort[$id] ?? $next++, 'description' => null];
+                $row = ['workspace_id' => $workspace->id, 'sort_index' => $sort[$id] ?? $next++];
+                if ($key !== 'cards' && $key !== 'sessions') {
+                    $row['description'] = null;
+                }
                 if (in_array($key, ['spaces', 'tags'], true)) {
                     unset($item['space'],$item['parent']);
                 }

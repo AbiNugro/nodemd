@@ -226,6 +226,9 @@ function drag(e: PointerEvent) {
                             {{ backlinks === 1 ? 'backlink' : 'backlinks' }}
                             <I name="ChevronRight" :size="14" />
                         </button>
+                        <button class="connectionCount addFlashcard" @click="modal('New flashcard', n.id)">
+                            <I name="Layers" :size="15" /> New flashcard
+                        </button>
                     </div>
                     <article
                         :key="String(dark)"

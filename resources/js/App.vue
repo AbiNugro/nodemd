@@ -2,6 +2,7 @@
 import { defineAsyncComponent, watchEffect, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { nav } from './types';
 import { droppedSources } from './markdownImport';
+import { runClock } from './study';
 import { drafts, draftError, protectedLocally } from './drafts';
 import {
     db,
@@ -34,6 +35,7 @@ import Library from './Library.vue';
 import Dialogs from './Dialogs.vue';
 const Reader = defineAsyncComponent(() => import('./Reader.vue')),
     Graph = defineAsyncComponent(() => import('./Graph.vue')),
+    Study = defineAsyncComponent(() => import('./Study.vue')),
     Settings = defineAsyncComponent(() => import('./Settings.vue')),
     Roadmap = defineAsyncComponent(() => import('./Roadmap.vue'));
 const pop = ref<HTMLElement>(),
@@ -164,12 +166,15 @@ watch(
         }
     },
 );
+let stopClock: () => void;
 onMounted(() => {
+    stopClock = runClock();
     window.addEventListener('keydown', key);
     window.addEventListener('resize', resize);
     window.addEventListener('focusin', focus);
 });
 onUnmounted(() => {
+    stopClock();
     window.removeEventListener('keydown', key);
     window.removeEventListener('resize', resize);
     window.removeEventListener('focusin', focus);
@@ -330,7 +335,8 @@ onUnmounted(() => {
                 v-else-if="ui.page === 'Graph View'"
             /><Settings v-else-if="ui.page === 'Settings'" /><Roadmap
                 v-else-if="ui.page === 'Learning Roadmap'"
-            /><Library v-else :key="ui.page + ui.id" />
+            /><Study v-else-if="ui.page === 'Study'" :key="prefs.space + '/' + ui.id" />
+            <Library v-else :key="ui.page + ui.id" />
             <nav v-if="space && ui.mobile && !ui.focus && !current" class="bottom">
                 <button
                     v-for="a in ['Home', 'All Notes', 'New', 'Graph View', 'More']"

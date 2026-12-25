@@ -1,0 +1,219 @@
+.studyCount {
+    color: var(--accent);
+}
+.connectionCount {
+    display: inline-flex;
+}
+.addFlashcard {
+    margin-left: 6px;
+}
+.studyPage {
+    container-type: inline-size;
+}
+.studyGrid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0 24px;
+    margin-top: 26px;
+}
+.studyGrid > * {
+    min-width: 0;
+}
+.studyGrid .sectionHead {
+    min-height: 36px;
+}
+@media (max-width: 480px) {
+    .addFlashcard {
+        margin-left: -6px;
+    }
+}
+.studyHero {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 32px 35% 32px 32px;
+    background: linear-gradient(
+        112deg,
+        color-mix(in srgb, var(--accent) 4%, var(--bg)),
+        color-mix(in srgb, var(--accent) 10%, var(--bg))
+    );
+    border-color: color-mix(in srgb, var(--accent) 14%, var(--line));
+}
+.cardStack {
+    position: absolute;
+    width: 34%;
+    max-width: 205px;
+    right: 4%;
+    top: 50%;
+    transform: translateY(-50%);
+    color: var(--accent);
+}
+.studyHero h2 {
+    margin: 16px 0 5px;
+    font-size: 2rem;
+}
+.studyHero button {
+    margin-top: 24px;
+}
+.sessionRow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.cardLibrary select {
+    max-width: 50%;
+}
+.cardRow,
+.sessionRow {
+    padding: 10px 14px;
+}
+.sessionRow {
+    min-height: 66px;
+}
+.cardRow + .cardRow,
+.sessionRow + .sessionRow {
+    border-top: 1px solid var(--line);
+}
+.cardPrompt {
+    text-align: left;
+    flex: 1;
+    min-width: 0;
+    padding: 4px;
+    gap: 1px;
+    align-items: flex-start;
+    flex-direction: column;
+}
+.cardDetails {
+    padding: 12px 4px 4px;
+}
+.cardDetails p {
+    margin: 8px 0 16px;
+}
+.dueLabel {
+    text-align: right;
+    max-width: 27%;
+    line-height: 1.4;
+}
+.reviewSession {
+    max-width: 700px;
+    margin: auto;
+}
+.reviewSession progress {
+    display: block;
+    width: 100%;
+    height: 5px;
+    appearance: none;
+    border: none;
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--sub);
+}
+.reviewSession progress::-webkit-progress-bar {
+    background: var(--sub);
+}
+.reviewSession progress::-webkit-progress-value {
+    background: var(--accent);
+}
+.reviewSession progress::-moz-progress-bar {
+    background: var(--accent);
+}
+.recall {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    min-height: 280px;
+    gap: 16px;
+    padding: 36px;
+    margin: 22px 0;
+}
+.recall hr {
+    width: 100%;
+    border-color: var(--line);
+    margin: 10px auto;
+}
+.recall small {
+    font-weight: 550;
+    color: var(--accent);
+}
+.recall h2 {
+    font-size: 1.55rem;
+}
+.recall p {
+    font-size: 1.12rem;
+    line-height: 1.65;
+}
+.recall :is(h2, p),
+.cardDetails :is(strong, p) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+}
+.recall [tabindex='-1']:focus {
+    outline: none;
+}
+.ratingGrid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+.ratingGrid .btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 10px 4px;
+    border-bottom: 3px solid var(--rating);
+}
+.ratingGrid .btn:nth-child(1) {
+    --rating: #d74b62;
+}
+.ratingGrid .btn:nth-child(2) {
+    --rating: #ce8209;
+}
+.ratingGrid .btn:nth-child(3) {
+    --rating: var(--accent);
+}
+.ratingGrid .btn:nth-child(4) {
+    --rating: var(--teal);
+}
+.ratingGrid kbd {
+    padding: 1px 4px;
+    margin-left: 4px;
+}
+@container (max-width: 730px) {
+    .studyGrid {
+        grid-template-columns: minmax(0, 1fr);
+        margin-top: 18px;
+    }
+    .studyHero {
+        padding: 22px 32% 22px 20px;
+    }
+    .studyHero h2 {
+        font-size: 1.6rem;
+        margin-top: 12px;
+    }
+    .studyHero button {
+        margin-top: 16px;
+    }
+    .cardStack {
+        right: 1%;
+    }
+    .cardRow {
+        padding: 8px;
+    }
+    .dueLabel {
+        font-size: 0.82rem;
+    }
+    .recall {
+        padding: 22px 12px;
+        min-height: 230px;
+    }
+    .ratingGrid {
+        gap: 5px;
+    }
+    .ratingGrid kbd {
+        display: none;
+    }
+}

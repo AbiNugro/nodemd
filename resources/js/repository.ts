@@ -1,5 +1,5 @@
 import type { Workspace, Item } from './types';
-import { states, types } from './types';
+import { ratings, states, types } from './types';
 export const account = document.getElementById('app')!.dataset;
 type Preferences = Record<string, unknown>;
 export type Visit = { id: string; opened: number };
@@ -11,7 +11,15 @@ type Snapshot = {
 };
 let server: Snapshot;
 let pending = Promise.resolve();
-const collections = ['spaces', 'categories', 'tags', 'notes', 'edges'] as const;
+const collections = [
+    'spaces',
+    'categories',
+    'tags',
+    'notes',
+    'edges',
+    'cards',
+    'sessions',
+] as const;
 
 export class Conflict extends Error {}
 async function request(patch?: string, path = '') {
@@ -177,11 +185,28 @@ export function archiveFolder(root: Item, categories: Item[], notes: Workspace['
 }
 
 export function parseBackup(text: string): Workspace {
-    const { spaces, notes, tags, edges, categories } = JSON.parse(text) as Workspace;
-    if (![spaces, notes, tags, edges, categories].every(Array.isArray)) throw Error();
+    const {
+        spaces,
+        notes,
+        tags,
+        edges,
+        categories,
+        cards = [],
+        sessions = [],
+    } = JSON.parse(text) as Workspace;
+    if (![spaces, notes, tags, edges, categories, cards, sessions].every(Array.isArray))
+        throw Error();
     const ids = new Set<string>();
-    for (const item of [...spaces, ...notes, ...tags, ...categories, ...edges]) {
-        if (typeof item.id !== 'string' || !/^[\w-]+$/.test(item.id) || ids.has(item.id)) throw Error();
+    for (const item of [
+        ...spaces,
+        ...notes,
+        ...tags,
+        ...categories,
+        ...edges,
+        ...cards,
+        ...sessions,
+    ]) {
+        if (typeof item.id !== 'string' || !/^[\w-]{1,80}$/.test(item.id) || ids.has(item.id)) throw Error();
         ids.add(item.id);
     }
     for (const i of [...spaces, ...notes, ...tags, ...categories]) {
@@ -214,5 +239,38 @@ export function parseBackup(text: string): Workspace {
             to = notes.find((n) => n.id === e.to);
         if (!from || !to || from.space !== to.space || from === to || !types.includes(e.type)) throw Error();
     }
-    return { spaces, notes, tags, edges, categories };
+    const count = (n: number, max = 2147483647) => Number.isInteger(n) && n >= 0 && n <= max;
+    const time = (n: number) => count(n, 8640000000000000);
+    const sources = new Set(notes.map((n) => n.id));
+    for (const c of cards) {
+        if (
+            Object.keys(c).length !== 9 ||
+            !sources.has(c.note_id) ||
+            typeof c.front !== 'string' ||
+            !c.front.trim() ||
+            c.front.length > 2000 ||
+            typeof c.back !== 'string' ||
+            !c.back.trim() ||
+            c.back.length > 32000 ||
+            !time(c.due) ||
+            !time(c.last_review) ||
+            !count(c.reviews) ||
+            !count(c.interval_days, 365) ||
+            !['New', ...ratings].includes(c.rating)
+        )
+            throw Error();
+    }
+    for (const s of sessions) {
+        if (
+            Object.keys(s).length !== 10 ||
+            !spaces.some((space) => space.id === s.space) ||
+            !['Focus', 'Review'].includes(s.kind) ||
+            !time(s.started) ||
+            !time(s.ended) ||
+            s.ended < s.started ||
+            ![s.seconds, s.again, s.hard, s.good, s.easy].every((n) => count(n))
+        )
+            throw Error();
+    }
+    return { spaces, notes, tags, edges, categories, cards, sessions };
 }

@@ -26,12 +26,39 @@ export interface Edge {
     type: string;
     description?: string;
 }
+export const ratings = ['Again', 'Hard', 'Good', 'Easy'] as const;
+export type Rating = (typeof ratings)[number];
+export interface Flashcard {
+    id: string;
+    note_id: string;
+    front: string;
+    back: string;
+    due: number;
+    interval_days: number;
+    last_review: number;
+    reviews: number;
+    rating: Rating | 'New';
+}
+export interface StudySession {
+    id: string;
+    space: string;
+    kind: 'Focus' | 'Review';
+    started: number;
+    ended: number;
+    seconds: number;
+    again: number;
+    hard: number;
+    good: number;
+    easy: number;
+}
 export interface Workspace {
     spaces: Item[];
     categories: Item[];
     tags: Item[];
     notes: Note[];
     edges: Edge[];
+    cards: Flashcard[];
+    sessions: StudySession[];
 }
 export const states = ['Not Started', 'Learning', 'Studied', 'Understood', 'Needs Review'];
 export const colors = ['#777b85', '#ce8209', '#3481df', '#0a9986', '#d74b62'];
@@ -49,6 +76,7 @@ export const nav = {
     'All Notes': 'Files',
     'Graph View': 'Waypoints',
     'Learning Roadmap': 'Route',
+    Study: 'Layers',
     Favorites: 'Star',
     Recent: 'Clock3',
     Tags: 'Tags',

@@ -13,6 +13,8 @@ export const emptyWorkspace = (): Workspace => ({
     categories: [],
     tags: [],
     edges: [],
+    cards: [],
+    sessions: [],
 });
 export const db = reactive(emptyWorkspace());
 export const visits = ref<Visit[]>([]);
@@ -426,6 +428,7 @@ export function actions(e: MouseEvent, n: Note) {
         ['SquarePen', 'Rename', () => modal('Rename', n)],
         ['History', 'Version history', () => modal('Version history', n)],
         ['Activity', 'Learning status', () => modal('Learning status', [n])],
+        ['Layers', 'New flashcard', () => modal('New flashcard', n.id)],
         ['Tags', 'Edit tags', () => modal('Edit tags', [n])],
         ['FolderInput', 'Move', () => modal('Move', [n])],
         [
