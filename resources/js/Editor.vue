@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { EditorView, keymap, lineNumbers, highlightActiveLine, drawSelection } from '@codemirror/view';
+import {
+    EditorView,
+    keymap,
+    lineNumbers,
+    highlightActiveLine,
+    drawSelection,
+    showTooltip,
+} from '@codemirror/view';
 import { EditorState, Compartment } from '@codemirror/state';
 import { markdown } from '@codemirror/lang-markdown';
 import { history, historyKeymap, defaultKeymap, undo, redo, indentWithTab } from '@codemirror/commands';
@@ -7,13 +14,39 @@ import { autocompletion, acceptCompletion, completionKeymap } from '@codemirror/
 import { searchKeymap, openSearchPanel } from '@codemirror/search';
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
 import { oneDark } from '@codemirror/theme-one-dark';
-import { ref, onMounted, onBeforeUnmount, watch } from 'vue';
-import { prefs, notes, dark, cat, db, notify, menu } from './store';
+import { ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
+import { prefs, notes, dark, cat, db, afterSave, menu, rename, ui } from './store';
 import { note, type Note } from './types';
 const props = defineProps<{ n: Note }>(),
     host = ref<HTMLElement>(),
     emit = defineEmits(['scroll']);
 let view: EditorView;
+const selectionBar = shallowRef<HTMLElement>();
+const selectionTools = showTooltip.compute(['selection'], (state) => {
+    const range = state.selection.main;
+    if (range.empty) return null;
+    return {
+        pos: range.from,
+        end: range.to,
+        above: true,
+        create() {
+            const dom = document.createElement('div');
+            dom.className = 'selectionBar';
+            selectionBar.value = dom;
+            return {
+                dom,
+                destroy() {
+                    if (selectionBar.value === dom) selectionBar.value = undefined;
+                },
+            };
+        },
+    };
+});
+function titleChanged(e: Event) {
+    const input = e.target as HTMLInputElement;
+    rename(props.n, input.value.trim());
+    input.value = props.n.name;
+}
 const tools = {
     Heading: ['## ', ''],
     Bold: ['**', '**'],
@@ -88,7 +121,7 @@ function complete(ctx) {
             apply: (v, _, from) => {
                 db.notes.push(note(q, prefs.space, props.n.parent));
                 v.dispatch({ changes: { from, to: end, insert: q + ']]' } });
-                notify('Note created');
+                afterSave('Note created');
             },
         });
     return { from: m.from + 2, options, filter: false };
@@ -100,6 +133,7 @@ onMounted(() => {
         doc: props.n.body,
         extensions: [
             markdown(),
+            selectionTools,
             history(),
             drawSelection(),
             highlightActiveLine(),
@@ -153,18 +187,47 @@ defineExpose({
 </script>
 <template>
     <div class="editor">
-        <div class="format">
+        <div v-if="!prefs.hideToolbar" class="format" role="group" aria-label="Formatting">
             <Btn class="moreFormat" icon="Ellipsis" label="All formatting tools" @click="overflow" /><Btn
                 v-for="(_, k) in tools"
+                :class="{ toolBreak: ['Code', 'Quote', 'Link2'].includes(k) }"
                 :icon="k"
                 :label="labels[k] || k"
                 @click="insert(k)"
-            /><Btn icon="Undo2" label="Undo" @click="undo(view)" /><Btn
+            /><Btn class="toolBreak" icon="Undo2" label="Undo" @click="undo(view)" /><Btn
                 icon="Redo2"
                 label="Redo"
                 @click="redo(view)"
             /><Btn icon="Replace" label="Find and replace · Ctrl F" @click="openSearchPanel(view)" />
         </div>
+        <input
+            v-if="ui.mode === 'Edit'"
+            class="editorTitle"
+            aria-label="Note title"
+            maxlength="255"
+            :value="n.name"
+            @keydown.enter.prevent="view.focus()"
+            @keydown.ctrl.s="titleChanged"
+            @keydown.meta.s="titleChanged"
+            @keydown.esc.prevent.stop="
+                ($event.target as HTMLInputElement).value = n.name;
+                view.focus();
+            "
+            @blur="titleChanged"
+        />
+        <Teleport v-if="selectionBar" :to="selectionBar">
+            <Btn
+                v-for="k in ['Bold', 'Italic', 'Code', 'Link2', 'Waypoints']"
+                :key="k"
+                :icon="k"
+                :label="labels[k] || k"
+                @mousedown.prevent
+                @click="insert(k)"
+            />
+        </Teleport>
         <div class="cmHost" ref="host" :style="{ fontSize: prefs.editorSize + 'px' }" />
+        <small class="linkHint" v-if="!n.body && !prefs.hideGuide"
+            >Type <kbd>[[</kbd> to link a note or create one.</small
+        >
     </div>
 </template>

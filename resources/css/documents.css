@@ -1,0 +1,9 @@
+.noteTools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+}
+.noteTools .connectionCount {
+    margin-left: -6px;
+}

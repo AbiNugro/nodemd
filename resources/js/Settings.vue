@@ -24,6 +24,7 @@ const settings = {
     Editor: {
         mode: ['Default editor mode', ['Read', 'Edit', 'Split']],
         autosave: ['Auto save'],
+        hideToolbar: ['Hide formatting toolbar'],
         numbers: ['Line numbers'],
         wrap: ['Word wrap'],
         tab: ['Tab size', 2, 8, 2],

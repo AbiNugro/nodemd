@@ -32,6 +32,7 @@ export const prefs = reactive({
     reduce: false,
     mode: 'Read',
     autosave: true,
+    hideToolbar: false,
     hideGuide: false,
     visitedGraph: false,
     numbers: true,

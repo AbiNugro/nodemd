@@ -38,6 +38,14 @@ const n = current.value,
     preview = ref<any>();
 const html = computed(() => (ui.mode === 'Edit' ? '' : render(n.body))),
     index = computed(() => notes.value.indexOf(n));
+const links = computed(() => connections(n.id));
+const backlinks = computed(
+    () => links.value.filter((e) => e.type === 'Internal link' && e.to === n.id).length,
+);
+function showLinks() {
+    ui.focus = false;
+    ui.panel = ui.panel === 'Connections' ? '' : 'Connections';
+}
 let syncing = '',
     reset;
 function scroll(el: HTMLElement, source: string) {
@@ -120,6 +128,7 @@ function drag(e: PointerEvent) {
         <button
             v-for="m in ui.mobile ? ['Read', 'Edit'] : ['Read', 'Edit', 'Split']"
             :class="{ active: m === ui.mode }"
+            :aria-pressed="m === ui.mode"
             @click="ui.mode = m"
         >
             <I :name="m === 'Edit' ? 'SquarePen' : m === 'Read' ? 'BookOpen' : 'Columns2'" :size="15" />{{
@@ -127,7 +136,27 @@ function drag(e: PointerEvent) {
             }}
         </button>
         <div class="grow" />
-        <button @click="save" title="Save · Ctrl S">{{ ui.saved }}</button><Btn
+        <button @click="save" title="Save · Ctrl S" class="saveState" aria-live="polite">
+            <I
+                :name="
+                    ui.saved === 'Saved'
+                        ? 'CloudCheck'
+                        : ui.saved === 'Save failed'
+                          ? 'CircleAlert'
+                          : 'CircleDot'
+                "
+                :size="15"
+            />{{ ui.saved }}
+        </button>
+        <Btn
+            v-if="ui.mode !== 'Read'"
+            :icon="prefs.hideToolbar ? 'Eye' : 'EyeOff'"
+            :label="prefs.hideToolbar ? 'Show formatting toolbar' : 'Hide formatting toolbar'"
+            @click="prefs.hideToolbar = !prefs.hideToolbar"
+        />
+        <Btn v-if="ui.mode === 'Edit'" icon="Waypoints" label="Connections" @click="showLinks" />
+        <Btn
+            v-if="!ui.mobile || ui.mode !== 'Edit'"
             icon="Expand"
             label="Full width"
             @click="wide = !wide"
@@ -170,6 +199,8 @@ function drag(e: PointerEvent) {
                     <h1
                         contenteditable="plaintext-only"
                         aria-label="Document title"
+                        @keydown.ctrl.s="($event.target as HTMLElement).blur()"
+                        @keydown.meta.s="($event.target as HTMLElement).blur()"
                         @keydown.enter.prevent="($event.target as HTMLElement).blur()"
                         @blur="
                             rename(n, ($event.target as HTMLElement).innerText.trim());
@@ -182,6 +213,19 @@ function drag(e: PointerEvent) {
                         <Status :n="n" /><button class="link" @click="modal('Edit tags', [n])">
                             {{ n.tags.map((t) => '#' + t).join(' ') || '+ Tags' }}</button
                         ><small>{{ minutes(n) }} · Updated {{ age(n.updated) }}</small>
+                    </div>
+                    <div class="noteTools">
+                        <button
+                            class="connectionCount"
+                            :aria-expanded="ui.panel === 'Connections'"
+                            @click="showLinks"
+                        >
+                            <I name="Waypoints" :size="15" />{{ links.length }}
+                            {{ links.length === 1 ? 'connection' : 'connections' }} <span>·</span
+                            >{{ backlinks }}
+                            {{ backlinks === 1 ? 'backlink' : 'backlinks' }}
+                            <I name="ChevronRight" :size="14" />
+                        </button>
                     </div>
                     <article
                         :key="String(dark)"
