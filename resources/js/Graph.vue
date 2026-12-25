@@ -4,7 +4,6 @@ import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue'
 import {
     ui,
     prefs,
-    space,
     notes,
     db,
     edges,
@@ -18,7 +17,6 @@ import {
     actions,
     go,
     dark,
-    connections,
 } from './store';
 import { states, types, colors } from './types';
 import Connections from './Connections.vue';
@@ -28,7 +26,7 @@ const canvas = ref<HTMLElement>(),
     mode = ref(ui.local ? 'Local' : 'Global'),
     center = ref(ui.local || notes.value[0]?.id),
     filters = ref(false),
-    legend = ref(false),
+    legend = ref(!ui.tablet && !ui.local),
     listing = ref(false),
     preview = ref<any>(),
     query = ref(''),
@@ -40,33 +38,79 @@ const canvas = ref<HTMLElement>(),
     orphans = ref(true);
 let cy: cytoscape.Core, observer: ResizeObserver;
 ui.local = '';
+const nodeColor = (n: (typeof notes.value)[number]) =>
+    prefs.color === 'Category' ? cat(n.parent)?.color || prefs.accent : colors[states.indexOf(n.status)];
+const filtered = computed(
+    () =>
+        !!(
+            category.value ||
+            tag.value ||
+            status.value ||
+            type.value ||
+            !orphans.value ||
+            mode.value !== 'Global'
+        ),
+);
+function clearFilters() {
+    category.value = tag.value = status.value = type.value = query.value = '';
+    mode.value = 'Global';
+    depth.value = 1;
+    orphans.value = true;
+    filters.value = listing.value = false;
+}
 const list = computed(() => {
-    const allowed = new Set([center.value]);
-    for (let i = 0; i < depth.value; i++) {
-        const layer = edges.value.filter((e) => allowed.has(e.from) || allowed.has(e.to));
-        layer.forEach((e) => {
-            allowed.add(e.from);
-            allowed.add(e.to);
-        });
-    }
-    return notes.value.filter(
+    const matches = notes.value.filter(
         (n) =>
-            (mode.value !== 'Local' || allowed.has(n.id)) &&
             within(n, category.value) &&
             (!tag.value || n.tags.includes(tag.value)) &&
-            (!status.value || n.status === status.value) &&
-            (orphans.value || connections(n.id).length) &&
-            (!type.value || connections(n.id).some((e) => e.type === type.value)),
+            (!status.value || n.status === status.value),
+    );
+    const ids = new Set(matches.map((n) => n.id));
+    const eligible = edges.value.filter(
+        (e) => ids.has(e.from) && ids.has(e.to) && (!type.value || e.type === type.value),
+    );
+    const connected = new Set(eligible.flatMap((e) => [e.from, e.to]));
+    const allowed = new Set([center.value]);
+    if (mode.value === 'Local') {
+        for (let i = 0; i < depth.value; i++) {
+            const layer = eligible.filter((e) => allowed.has(e.from) || allowed.has(e.to));
+            layer.forEach((e) => {
+                allowed.add(e.from);
+                allowed.add(e.to);
+            });
+        }
+    }
+    return matches.filter(
+        (n) =>
+            (mode.value !== 'Local' || allowed.has(n.id)) &&
+            ((orphans.value && !type.value) || connected.has(n.id)),
     );
 });
-const links = computed(() =>
-    edges.value.filter(
-        (e) =>
-            (!type.value || e.type === type.value) &&
-            list.value.some((n) => n.id === e.from) &&
-            list.value.some((n) => n.id === e.to),
-    ),
-);
+const links = computed(() => {
+    const ids = new Set(list.value.map((n) => n.id));
+    return edges.value.filter(
+        (e) => (!type.value || e.type === type.value) && ids.has(e.from) && ids.has(e.to),
+    );
+});
+const counts = computed(() => {
+    const degree = new Map<string, number>();
+    for (const e of links.value) for (const id of [e.from, e.to]) degree.set(id, (degree.get(id) || 0) + 1);
+    return degree;
+});
+const entries = computed(() => {
+    const keys = new Map<string, { name: string; color: string; count: number }>();
+    for (const n of list.value) {
+        const key = prefs.color === 'Status' ? n.status : n.parent;
+        const item = keys.get(key) || {
+            name: prefs.color === 'Status' ? n.status : cat(n.parent)?.name || 'Uncategorized',
+            color: nodeColor(n),
+            count: 0,
+        };
+        item.count++;
+        keys.set(key, item);
+    }
+    return Array.from(keys.values());
+});
 const elements = computed(() => {
     const groups = prefs.groups ? cats.value.filter((c) => list.value.some((n) => n.parent === c.id)) : [];
     return [
@@ -74,11 +118,8 @@ const elements = computed(() => {
             data: {
                 id: n.id,
                 label: n.name,
-                color:
-                    prefs.color === 'Category'
-                        ? cat(n.parent)?.color || prefs.accent
-                        : colors[states.indexOf(n.status)],
-                size: prefs.nodeSize + Math.min(22, connections(n.id).length * 3),
+                color: nodeColor(n),
+                size: prefs.nodeSize + Math.min(24, (counts.value.get(n.id) || 0) * 3),
             },
         })),
         ...groups.map((c) => ({
@@ -93,26 +134,52 @@ const elements = computed(() => {
             .filter((n) => groups.some((c) => c.id === n.parent))
             .map((n) => ({
                 classes: 'membership',
-                data: { id: 'in' + n.id, source: n.parent, target: n.id, type: 'Category' },
+                data: { id: 'category:' + n.id, source: n.parent, target: n.id, type: 'Category' },
             })),
     ];
 });
 function highlight(id: string) {
-    cy.elements().removeClass('dim lit');
-    const node = cy.getElementById(id || 'none');
-    if (node.length) {
-        const hood = node.closedNeighborhood();
-        cy.elements().difference(hood).addClass('dim');
-        node.addClass('lit');
-    }
+    if (!cy || cy.destroyed()) return;
+    cy.batch(() => {
+        cy.elements().removeClass('dim lit adjacent');
+        const node = id && cy.getElementById(id);
+        if (node && node.length) {
+            const hood = node.closedNeighborhood();
+            cy.elements().difference(hood).addClass('dim');
+            hood.edges().addClass('adjacent');
+            node.addClass('lit');
+        }
+    });
+}
+function fit() {
+    if (!cy.nodes().length) return;
+    cy.stop(true);
+    const box = cy.nodes().boundingBox({ includeLabels: false });
+    const w = cy.width(),
+        h = cy.height();
+    const level = Math.max(
+        cy.minZoom(),
+        Math.min(1.4, Math.max(100, w - (ui.mobile ? 94 : 170)) / box.w, Math.max(100, h - 192) / box.h),
+    );
+    cy.viewport({
+        zoom: level,
+        pan: { x: w / 2 - (level * (box.x1 + box.x2)) / 2, y: h / 2 - (level * (box.y1 + box.y2)) / 2 },
+    });
+    placeLabels();
 }
 function layout() {
+    if (!cy.nodes().length) return;
     const force = prefs.layout === 'Force-directed';
     cy.layout({
-        name: force ? 'cose' : prefs.layout === 'Radial' ? 'circle' : 'breadthfirst',
+        name: force ? 'cose' : prefs.layout === 'Radial' ? 'concentric' : 'breadthfirst',
         animate: false,
         padding: 54,
         randomize: true,
+        concentric: (n: cytoscape.NodeSingular) =>
+            mode.value === 'Local' && n.id() === center.value ? 10000 : n.degree(),
+        levelWidth: () => Math.max(2, Math.ceil(cy.nodes().maxDegree() / 2)),
+        startAngle: Math.PI * 1.67,
+        minNodeSpacing: 52,
         nodeRepulsion: () => 60000,
         idealEdgeLength: () => 115,
         nodeDimensionsIncludeLabels: true,
@@ -122,13 +189,13 @@ function layout() {
         const bounds = cy.nodes().boundingBox({ includeLabels: false }),
             width = cy.width(),
             height = cy.height();
-        const scaleX = Math.max(1, Math.min(2.3, (width * bounds.h) / (height * bounds.w)));
+        const scaleX = Math.max(0.58, Math.min(2.3, (width * bounds.h) / (height * bounds.w)));
         cy.nodes().positions((node) => ({ x: node.position('x') * scaleX, y: node.position('y') }));
-        cy.fit(undefined, ui.mobile ? 32 : 76);
     }
-    const scale = Math.min(3.2, Math.max(0.85, 1 / cy.zoom()));
+    fit();
+    const scale = Math.min(4.2, Math.max(0.85, 1 / cy.zoom()));
     cy.nodes().style({
-        'font-size': 12 * scale,
+        'font-size': 13 * scale,
         'font-family': 'system-ui',
         'min-zoomed-font-size': 8,
         'text-margin-y': 5 * scale,
@@ -137,7 +204,7 @@ function layout() {
         const size = node.data('size') * Math.sqrt(scale);
         node.style({ width: size, height: size });
     });
-    cy.edges().style('width', 1.35 * scale);
+    cy.edges().style({ width: 1.55 * scale, 'font-size': 11 * scale, 'text-background-padding': 3 * scale });
     placeLabels();
 }
 function placeLabels() {
@@ -155,20 +222,39 @@ function placeLabels() {
         const { x, y } = node.renderedPosition(),
             font = node.renderedStyle('font-size'),
             height = Math.max(11, parseFloat(font) || 12);
-        const text = node.data('label'),
-            w = text.length * height * 0.32 + 6,
-            top = y + node.renderedHeight() / 2 + 3;
-        const fits =
-            (!ui.mobile || cy.zoom() > 0.62 || node.degree() >= 3) &&
-            !boxes.some(([l, t, r, b]) => l < x + w && r > x - w && t < top + height + 4 && b > top);
-        if (fits) boxes.push([x - w, top, x + w, top + height + 4]);
-        node.style('text-opacity', fits ? 1 : 0);
+        const r = node.renderedHeight() / 2;
+        const width = Math.min(cy.width() - 12, node.data('label').length * height * 0.59 + 10);
+        const left =
+            ui.mobile && x > 0 && x < cy.width()
+                ? Math.max(6, Math.min(cy.width() - width - 6, x - width / 2))
+                : x - width / 2;
+        const positions = [y + r + 4, y - r - height - 8];
+        const top = positions.find(
+            (t) =>
+                !boxes.some(
+                    ([l, b, right, bottom]) =>
+                        l < left + width && right > left && b < t + height + 4 && bottom > t,
+                ),
+        );
+        const visible =
+            top !== undefined &&
+            (!ui.mobile || list.value.length <= 14 || cy.zoom() > 0.62 || node.degree() >= 3);
+        if (visible) boxes.push([left, top, left + width, top + height + 4]);
+        const above = visible && top < y;
+        node.style({
+            'text-opacity': visible ? 1 : 0,
+            'text-valign': above ? 'top' : 'bottom',
+            'text-margin-y': (above ? -5 : 5) / cy.zoom(),
+            'text-margin-x': (left + width / 2 - x) / cy.zoom(),
+        });
     }
 }
 function draw() {
     if (!cy) return;
     preview.value = null;
     const css = getComputedStyle(document.documentElement);
+    if (selected.value && !list.value.some((n) => n.id === selected.value)) selected.value = '';
+    cy.stop(true);
     cy.elements().remove();
     cy.add(elements.value);
     cy.style()
@@ -196,7 +282,13 @@ function draw() {
                 style: {
                     'curve-style': 'bezier',
                     width: 1.6,
-                    'line-color': dark.value ? '#777889' : '#b9bbcd',
+                    'line-color': dark.value ? '#777889' : '#adb1c8',
+                    color: css.getPropertyValue('--secondary'),
+                    'text-background-color': css.getPropertyValue('--bg'),
+                    'text-background-opacity': 0.96,
+                    'text-background-shape': 'roundrectangle',
+                    'font-family': 'system-ui',
+                    'min-zoomed-font-size': 8,
                     'target-arrow-shape': 'triangle',
                     'target-arrow-color': '#a4a4b7',
                     opacity: prefs.lines ? 0.85 : 0,
@@ -205,7 +297,21 @@ function draw() {
             { selector: 'edge.wiki', style: { 'line-style': 'dashed' } },
             { selector: 'edge.membership', style: { 'line-style': 'dotted', 'target-arrow-shape': 'none' } },
             { selector: 'edge.prereq', style: { 'line-color': '#8d89dc' } },
-            { selector: '.dim', style: { opacity: 0.13 } },
+            {
+                selector: 'edge.explicit,edge.prereq',
+                style: { label: prefs.labels && links.value.length <= 16 && !ui.mobile ? 'data(type)' : '' },
+            },
+            {
+                selector: 'edge.adjacent',
+                style: {
+                    'line-color': prefs.accent,
+                    'target-arrow-color': prefs.accent,
+                    label: prefs.labels ? 'data(type)' : '',
+                },
+            },
+            { selector: 'edge.membership.adjacent', style: { label: '' } },
+            { selector: 'node.dim', style: { opacity: 0.18 } },
+            { selector: 'edge.dim', style: { opacity: prefs.lines ? 0.13 : 0 } },
             {
                 selector: 'node.lit',
                 style: {
@@ -222,11 +328,22 @@ function draw() {
 }
 function focus(id: string) {
     if (!id || !cy.getElementById(id).length) return;
+    preview.value = null;
     selected.value = id;
     nextTick(() => {
+        if (cy.destroyed()) return;
         cy.resize();
-        cy.zoom(1.35);
-        cy.center(cy.getElementById(id));
+        const node = cy.getElementById(id);
+        if (!node.length) return;
+        const level = Math.min(2, Math.max(cy.zoom(), 1.12));
+        const pan = {
+            x: cy.width() / 2 - node.position('x') * level,
+            y: cy.height() / 2 - node.position('y') * level,
+        };
+        cy.stop(true);
+        if (prefs.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches)
+            cy.viewport({ zoom: level, pan });
+        else cy.animate({ zoom: level, pan, duration: 180, easing: 'ease-out' });
     });
 }
 function zoom(by: number) {
@@ -245,6 +362,9 @@ onMounted(() => {
         }
     });
     cy.on('dragfree', 'node', placeLabels);
+    cy.on('mouseup touchend', () => {
+        if (ui.mobile) placeLabels();
+    });
     cy.on('tap', (e) => {
         if (e.target === cy) selected.value = '';
         else if (e.target.isNode()) {
@@ -262,26 +382,95 @@ onMounted(() => {
         if (n && e.originalEvent) actions(e.originalEvent, n);
     });
     cy.on('mouseover', 'node,edge', (e) => {
+        if (ui.mobile) return;
         const n = find(e.target.id()),
             r = canvas.value.getBoundingClientRect();
         preview.value = {
             title: n?.name || e.target.data('type') || e.target.data('label'),
-            body: n ? summary(n) : '',
+            body: n
+                ? summary(n)
+                : e.target.isEdge()
+                  ? e.target.source().data('label') + ' → ' + e.target.target().data('label')
+                  : '',
+            meta: n ? n.status + ' · ' + (counts.value.get(n.id) || 0) + ' connections' : '',
             x: Math.min(innerWidth - 285, r.left + e.renderedPosition.x + 16),
             y: Math.min(innerHeight - 145, r.top + e.renderedPosition.y + 12),
         };
         if (n) highlight(n.id);
     });
     cy.on('mouseout drag pan zoom', () => {
+        if (!preview.value) return;
         preview.value = null;
         highlight(selected.value);
     });
-    observer = new ResizeObserver(() => cy.resize());
+    observer = new ResizeObserver(() => {
+        cy.resize();
+        if (!selected.value) fit();
+        else {
+            const position = cy.getElementById(selected.value).renderedPosition();
+            if (
+                position &&
+                (position.x > cy.width() - 20 ||
+                    position.x < 20 ||
+                    position.y < 20 ||
+                    position.y > cy.height() - 20)
+            )
+                focus(selected.value);
+        }
+    });
     observer.observe(canvas.value);
     draw();
 });
-watch([elements, dark, () => [prefs.layout, prefs.labels, prefs.lines]], draw, { flush: 'post' });
-watch(selected, (id) => highlight(id));
+watch(
+    elements,
+    (next, previous) => {
+        const same =
+            next.length === previous.length &&
+            next.every(({ data }, i) => {
+                const before = previous[i].data;
+                if (data.id !== before.id) return false;
+                if ('source' in data)
+                    return (
+                        'source' in before &&
+                        data.source === before.source &&
+                        data.target === before.target &&
+                        data.type === before.type
+                    );
+                return 'label' in before && data.label === before.label && data.size === before.size;
+            });
+        if (!same) return draw();
+        cy.batch(() => {
+            for (const { data } of next)
+                if ('color' in data) cy.getElementById(data.id).data('color', data.color);
+        });
+    },
+    { flush: 'post' },
+);
+watch([dark, () => prefs.layout, () => prefs.labels, () => prefs.lines, () => ui.mobile], draw, {
+    flush: 'post',
+});
+watch(
+    () => ui.local,
+    (id) => {
+        if (!id) return;
+        clearFilters();
+        center.value = selected.value = id;
+        mode.value = 'Local';
+        ui.local = '';
+    },
+);
+watch(selected, (id) => {
+    preview.value = null;
+    highlight(id);
+    if (id) legend.value = false;
+    if (id && ui.tablet) {
+        filters.value = listing.value = false;
+    }
+});
+watch(
+    () => ui.tablet,
+    (small) => (legend.value = !small),
+);
 onBeforeUnmount(() => {
     observer?.disconnect();
     cy?.destroy();
@@ -289,13 +478,26 @@ onBeforeUnmount(() => {
 </script>
 <template>
     <div class="flex flex-1 min-h-0">
-        <div class="graph relative grow min-w-0">
-            <div ref="canvas" class="absolute inset-0" aria-label="Interactive knowledge graph"></div>
-            <div class="graphBar paper">
+        <div class="graph relative grow min-w-0" :class="{ legendOpen: legend && list.length }">
+            <div
+                ref="canvas"
+                class="graphCanvas absolute inset-0"
+                aria-label="Interactive knowledge graph"
+            ></div>
+            <div
+                class="graphBar paper"
+                @keydown.esc="
+                    query = '';
+                    filters = listing = false;
+                "
+            >
                 <select
                     aria-label="Graph mode"
                     v-model="mode"
                     @change="
+                        listing = false;
+                        query = '';
+                        if (ui.mobile) legend = false;
                         category = mode === 'Category' ? cats[0]?.id || '' : '';
                         filters = mode !== 'Global';
                     "
@@ -317,17 +519,23 @@ onBeforeUnmount(() => {
                 <Btn
                     icon="SlidersHorizontal"
                     label="Graph filters"
-                    :class="{ active: filters }"
+                    :class="{ active: filters || filtered }"
+                    :aria-expanded="filters"
                     @click="
+                        query = '';
                         filters = !filters;
                         listing = false;
+                        if (ui.mobile) legend = false;
                     "
                 /><Btn
                     icon="List"
                     label="Connections list"
+                    :aria-expanded="listing"
                     @click="
+                        query = '';
                         listing = !listing;
                         filters = false;
+                        if (ui.mobile) legend = false;
                     "
                 /><Btn
                     :icon="ui.focus ? 'Minimize' : 'Maximize'"
@@ -343,6 +551,7 @@ onBeforeUnmount(() => {
                     v-for="n in list.filter((n) => n.name.toLowerCase().includes(query.toLowerCase()))"
                     @click="
                         focus(n.id);
+                        filters = listing = false;
                         query = '';
                     "
                 >
@@ -350,11 +559,17 @@ onBeforeUnmount(() => {
                 </button>
             </div>
             <div v-else-if="filters" class="controls paper">
+                <div class="flex items-center justify-between">
+                    <strong>Graph filters</strong
+                    ><button class="link" @click="clearFilters">Reset filters</button>
+                </div>
                 <label v-if="mode === 'Local'"
-                    >Center<select v-model="center">
-                        <option v-for="n in notes" :value="n.id">{{ n.name }}</option></select
-                    >Depth<input type="range" min="1" max="5" v-model.number="depth" />{{ depth }}</label
-                >
+                    >Center<select v-model="center" aria-label="Center note">
+                        <option v-for="n in notes" :value="n.id">{{ n.name }}</option>
+                    </select></label
+                ><label
+                    >Depth · {{ depth }}<input type="range" min="1" max="5" v-model.number="depth"
+                /></label>
                 <label
                     >Layout<select v-model="prefs.layout">
                         <option>Force-directed</option>
@@ -400,38 +615,81 @@ onBeforeUnmount(() => {
                         listing = false;
                     "
                 >
-                    {{ n.name }} · {{ connections(n.id).length }}
+                    <i class="graphSwatch" :style="{ background: nodeColor(n) }" /><span class="truncate">{{
+                        n.name
+                    }}</span
+                    ><small class="ml-auto">{{ counts.get(n.id) || 0 }}</small>
                 </button>
             </div>
             <div v-if="!list.length" class="empty absolute inset-x-0 top-1/3">
-                <h2>No matching notes</h2>
-                <button class="btn" @click="modal('New note')">New Note</button>
+                <I name="Waypoints" :size="32" />
+                <h2>{{ notes.length ? 'No matching notes' : 'Start your knowledge graph' }}</h2>
+                <button v-if="notes.length" class="btn" @click="clearFilters">Clear filters</button>
+                <template v-else
+                    ><p>Link your notes with [[ ]] to see how they connect.</p>
+                    <button class="primary" @click="modal('New note')">New Note</button></template
+                >
             </div>
-            <div class="graphFoot paper">
+            <div v-if="list.length" class="graphFoot paper">
                 <Btn icon="ZoomIn" label="Zoom in" @click="zoom(1.25)" /><Btn
                     icon="ZoomOut"
                     label="Zoom out"
                     @click="zoom(0.8)"
-                /><Btn icon="Scan" label="Fit to screen" @click="cy.fit(undefined, 45)" /><Btn
+                /><Btn icon="Scan" label="Fit to screen" @click="fit" /><Btn
                     icon="RotateCcw"
                     label="Reset positions"
                     @click="layout"
-                /><Btn icon="Info" label="Toggle legend" @click="legend = !legend" />
-            </div>
-            <div class="legend paper" v-if="legend">
-                <strong>{{ list.length }} notes · {{ links.length }} connections</strong>
-                <p
-                    v-for="i in prefs.color === 'Category'
-                        ? cats.filter((c) => list.some((n) => n.parent === c.id))
-                        : states.map((name, i) => ({ name, color: colors[i] }))"
+                />
+                <button
+                    class="graphLegendLabel"
+                    aria-label="Toggle legend"
+                    :class="{ active: legend }"
+                    @click="
+                        legend = !legend;
+                        if (ui.mobile) {
+                            filters = listing = false;
+                            query = '';
+                        }
+                    "
+                    :aria-expanded="legend"
                 >
-                    <i :style="{ background: i.color }" />{{ i.name }}
-                </p>
-                <small>Dashed · Internal link<br />Solid · Relationship</small>
+                    <I name="Info" /> Legend
+                </button>
+            </div>
+            <div class="legend paper" v-if="legend && list.length">
+                <div class="flex items-center justify-between">
+                    <strong>Legend</strong><Btn icon="X" label="Close legend" @click="legend = false" />
+                </div>
+                <small
+                    >{{ list.length }} {{ list.length === 1 ? 'note' : 'notes' }} · {{ links.length }}
+                    {{ links.length === 1 ? 'connection' : 'connections' }}</small
+                >
+                <div class="legendColor">
+                    <button
+                        v-for="choice in ['Category', 'Status']"
+                        :key="choice"
+                        :aria-pressed="prefs.color === choice"
+                        :class="{ active: prefs.color === choice }"
+                        @click="prefs.color = choice"
+                    >
+                        {{ choice }}
+                    </button>
+                </div>
+                <div v-for="i in entries" class="legendEntry">
+                    <i :style="{ background: i.color }" /><span class="truncate">{{ i.name }}</span
+                    ><small>{{ i.count }}</small>
+                </div>
+                <div class="legendLines" v-if="prefs.lines">
+                    <span><i />Relationship</span>
+                    <span><i class="wikiLine" />Internal link</span>
+                    <span v-if="prefs.groups"><i class="categoryLine" />Category</span>
+                </div>
+                <small>Larger nodes have more links.</small>
             </div>
             <div class="previewTip" v-if="preview" :style="{ left: preview.x + 'px', top: preview.y + 'px' }">
                 <b>{{ preview.title }}</b>
                 <p class="line-clamp-3">{{ preview.body }}</p>
+                <small v-if="preview.meta">{{ preview.meta }}</small>
             </div>
         </div>
         <aside v-if="inspected" class="inspector scroll">
@@ -444,6 +702,17 @@ onBeforeUnmount(() => {
             </div>
             <h2 class="my-3">{{ inspected.name }}</h2>
             <Status :n="inspected" />
+            <button
+                class="link my-3"
+                @click="
+                    center = selected;
+                    mode = 'Local';
+                    filters = false;
+                    if (ui.tablet) selected = '';
+                "
+            >
+                <I name="Waypoints" :size="16" />Explore local graph
+            </button>
             <p class="my-3">{{ summary(inspected) }}</p>
             <small>{{ inspected.tags.join(' · ') }}</small>
             <div class="bar">

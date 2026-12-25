@@ -1,4 +1,5 @@
 .graph {
+    container-type: inline-size;
     background: radial-gradient(var(--line) 0.9px, transparent 0.9px) 0 0/20px 20px;
 }
 .graphBar,
@@ -39,14 +40,78 @@
     right: 16px;
     left: auto;
     bottom: 16px;
-    pointer-events: none;
+    width: 216px;
+    gap: 7px;
 }
-.legend i {
+.legendEntry,
+.legendLines span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.legendEntry small {
+    margin-left: auto;
+}
+.legendColor {
+    display: flex;
+    gap: 2px;
+    padding: 3px;
+    background: var(--side);
+    border-radius: 9px;
+    margin-block: 4px;
+}
+.legendColor button {
+    flex: 1;
+    justify-content: center;
+    min-height: 30px;
+}
+.legendColor .active {
+    background: var(--bg);
+    box-shadow: 0 1px 3px #0001;
+}
+.legendLines {
+    border-top: 1px solid var(--line);
+    margin-top: 4px;
+    padding-top: 10px;
+    display: grid;
+    gap: 6px;
+    color: var(--secondary);
+}
+.legend .legendLines i {
+    width: 26px;
+    height: 0;
+    border-radius: 0;
+    border-top: 2px solid var(--muted);
+}
+.legend .legendLines .wikiLine {
+    border-top-style: dashed;
+}
+.legend .legendLines .categoryLine {
+    border-top-style: dotted;
+}
+.graphLegendLabel {
+    font-size: 0.9rem;
+    padding: 7px;
+}
+.controls button {
+    padding: 5px 3px;
+    min-width: 0;
+}
+.controls select {
+    max-width: 100%;
+}
+.legend,
+.controls {
+    grid-template-columns: minmax(0, 1fr);
+}
+.legend i,
+.graphSwatch {
     display: inline-block;
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    margin-right: 8px;
+    flex: none;
 }
 .controls {
     top: 66px;
@@ -271,6 +336,10 @@
     }
     .graphBar,
     .graphFoot {
+        gap: 1px;
+    }
+    .graphBar,
+    .graphFoot {
         left: 6px;
         max-width: calc(100% - 12px);
     }
@@ -313,6 +382,11 @@
     inset: 0;
     width: 100%;
     height: 100%;
+}
+@container (min-width: 630px) {
+    .graph.legendOpen > .graphCanvas:first-child {
+        width: calc(100% - 228px);
+    }
 }
 .avatar {
     border-radius: 50%;
