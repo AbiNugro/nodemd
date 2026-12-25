@@ -18,6 +18,7 @@ import {
     rename,
     openNote,
     resolve,
+    isWikiPath,
     copy,
     dark,
     router,
@@ -53,7 +54,7 @@ const n = current.value,
     active = ref(''),
     outline = ref<any[]>([]),
     preview = ref<any>();
-const html = computed(() => (ui.mode === 'Edit' ? '' : render(n.body))),
+const html = computed(() => (ui.mode === 'Edit' ? '' : render(n))),
     index = computed(() => notes.value.indexOf(n));
 const links = computed(() => connections(n.id));
 const backlinks = computed(
@@ -82,8 +83,19 @@ function scroll(el: HTMLElement, source: string) {
     else if (panel.value)
         panel.value.scrollTop = (panel.value.scrollHeight - panel.value.clientHeight) * value;
 }
+function headingKey(text: string) {
+    return text
+        .trim()
+        .toLowerCase()
+        .replace(/[^\p{L}\p{M}\p{N}\s_-]/gu, '')
+        .replace(/\s+/g, '-');
+}
 function jump(id: string) {
-    content.value?.querySelector('#' + CSS.escape(id))?.scrollIntoView({
+    if (!id) return;
+    const el =
+        content.value?.querySelector('#' + CSS.escape(id)) ||
+        outline.value.find((h) => headingKey(h.text) === headingKey(id))?.el;
+    el?.scrollIntoView({
         behavior:
             prefs.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
@@ -132,18 +144,37 @@ watch(
     ],
     refresh,
 );
+function follow(key: string, e: MouseEvent, wikiLink: boolean) {
+    preview.value = null;
+    const target = resolve(key, n, wikiLink);
+    let fragment = key.includes('#') ? key.slice(key.indexOf('#') + 1) : '';
+    try {
+        fragment = decodeURIComponent(fragment);
+    } catch {
+        notify('Invalid heading link.');
+        return;
+    }
+    const plain = wikiLink && !isWikiPath(key);
+    if (plain) {
+        const title = key.split('#', 1)[0].trim().toLowerCase();
+        const matches = notes.value.filter((i) => i.name.toLowerCase() === title);
+        if (matches.length > 1) return modal('Choose note', matches);
+    }
+    if (key.startsWith('#') || target === n) jump(fragment);
+    else if (target) openNote(target, e, fragment);
+    else if (plain) modal('New note', key);
+    else {
+        const attachment = localAttachment(n, key);
+        if (attachment) getAttachment(attachment);
+        else notify('File not found in this space.');
+    }
+}
 function click(e: MouseEvent) {
     const b = (e.target as Element).closest<HTMLElement>('button,a');
     if (!b) return;
     const key = b.dataset.wiki,
         action = b.dataset.action;
-    if (key) {
-        preview.value = null;
-        const t = resolve(key),
-            matches = notes.value.filter((i) => i.name.toLowerCase() === key.toLowerCase());
-        if (matches.length > 1) modal('Choose note', matches);
-        else t ? openNote(t, e) : modal('New note', key);
-    }
+    if (key) follow(key, e, true);
     if (action === 'copy') {
         copy(b.parentElement.nextElementSibling.textContent);
         b.innerText = 'Copied';
@@ -154,18 +185,14 @@ function click(e: MouseEvent) {
     if (b.tagName === 'A') {
         e.preventDefault();
         const url = b.getAttribute('href') || '';
-        if (url.startsWith('#')) jump(url.slice(1));
-        else if (/^https?:|^mailto:/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
-        else {
-            const attachment = localAttachment(n, url);
-            if (attachment) getAttachment(attachment);
-            else notify('File not found in this space.');
-        }
+        if (/^https?:|^mailto:/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+        else follow(url, e, false);
     }
 }
 function hover(e: MouseEvent) {
-    const k = (e.target as HTMLElement).dataset.wiki,
-        t = k && resolve(k);
+    const el = (e.target as HTMLElement).closest<HTMLElement>('button[data-wiki],a');
+    const key = el?.dataset.wiki || el?.getAttribute('href');
+    const t = key && resolve(key, n, !!el.dataset.wiki);
     preview.value = t
         ? { t, x: Math.min(innerWidth - 282, e.clientX), y: Math.min(innerHeight - 190, e.clientY + 16) }
         : null;

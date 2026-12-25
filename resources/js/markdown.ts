@@ -1,5 +1,5 @@
-import MarkdownIt from 'markdown-it';
-import footnote from 'markdown-it-footnote';
+import { createMarkdown } from './links';
+import type { Note } from './types';
 import tasks from 'markdown-it-task-lists';
 import math from '@traptitech/markdown-it-katex';
 import 'katex/dist/katex.min.css';
@@ -11,10 +11,7 @@ import javascript from 'highlight.js/lib/languages/javascript';
 import sql from 'highlight.js/lib/languages/sql';
 import { resolve } from './store';
 for (const [k, v] of Object.entries({ python, php, javascript, sql })) hl.registerLanguage(k, v);
-const md = new MarkdownIt({ html: false, linkify: true })
-    .use(footnote)
-    .use(tasks)
-    .use(math, { trust: false, throwOnError: false });
+const md = createMarkdown().use(tasks).use(math, { trust: false, throwOnError: false });
 const esc = md.utils.escapeHtml;
 const renderImage = md.renderer.rules.image;
 md.renderer.rules.image = (tokens, i, options, env, renderer) => {
@@ -23,19 +20,9 @@ md.renderer.rules.image = (tokens, i, options, env, renderer) => {
     if (/^(https?:|data:|\/\/)/i.test(url)) return renderImage(tokens, i, options, env, renderer);
     return '<img data-local="' + esc(url) + '" alt="' + esc(token.content) + '">';
 };
-md.inline.ruler.before('link', 'wiki', (state, silent) => {
-    const m = state.src.slice(state.pos).match(/^\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/);
-    if (!m) return false;
-    if (!silent) {
-        const t = state.push('wiki', '', 0);
-        t.meta = { key: m[1], alias: m[2] };
-    }
-    state.pos += m[0].length;
-    return true;
-});
-md.renderer.rules.wiki = (tokens, i) => {
+md.renderer.rules.wiki = (tokens, i, options, env) => {
     const { key, alias } = tokens[i].meta as Record<string, string>,
-        n = resolve(key);
+        n = resolve(key, env.source as Note);
     return (
         '<button class="wiki ' +
         (n ? '' : 'missing') +
@@ -64,10 +51,10 @@ md.renderer.rules.heading_close = (tokens, i) =>
     '<button aria-label="Copy heading link" title="Copy heading link" data-action="heading">#</button></' +
     tokens[i].tag +
     '>';
-export function render(body: string) {
+export function render(source: Note) {
     return purify.sanitize(
         md
-            .render(body)
+            .render(source.body, { source })
             .replace(
                 /<blockquote>\s*<p>\[!(TIP|NOTE|IMPORTANT|CAUTION|WARNING)\]/gi,
                 '<blockquote class="callout"><p><strong>$1</strong><br>',

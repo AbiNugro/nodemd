@@ -12,6 +12,7 @@ import {
 } from './repository';
 import type { Attachment } from './types';
 import { checkpoint, readDrafts, draftError, protectedLocally } from './drafts';
+import { outgoingLinks } from './links';
 export const router = createRouter({
     history: createWebHashHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -369,13 +370,14 @@ export function go(page: string, id = '') {
     ui.drawer = false;
     router.push('/' + page + (id ? '/' + id : ''));
 }
-export function openNote(n: Note, e?: MouseEvent) {
+export function openNote(n: Note, e?: MouseEvent, fragment = '') {
     if (e?.ctrlKey || e?.metaKey) {
         if (!prefs.tabs.includes(n.id)) prefs.tabs.push(n.id);
         notify('Tab opened');
         return;
     }
-    go('Note', n.id);
+    if (fragment) router.push({ path: '/Note/' + n.id, hash: '#' + fragment });
+    else go('Note', n.id);
 }
 export function switchSpace(id: string) {
     prefs.space = id;
@@ -409,29 +411,54 @@ export function rename(n: Note, name: string) {
         return;
     }
     for (const other of db.notes.filter((o) => o.space === n.space))
-        other.body = other.body.replace(wiki, (match, key, alias) =>
-            resolve(key, n.space)?.id === n.id ? '[[' + name + (alias || '') + ']]' : match,
-        );
+        other.body = other.body.replace(wiki, (match, key, alias) => {
+            if (resolve(key, other)?.id !== n.id || key === n.id) return match;
+            const path = key.split(/[?#]/, 1)[0];
+            const prefix = path.slice(0, path.lastIndexOf('/') + 1);
+            const extension = path.match(/\.(md|markdown)$/i)?.[0] || '';
+            return '[[' + prefix + name + extension + key.slice(path.length) + (alias || '') + ']]';
+        });
     n.name = name;
     n.updated = Date.now();
     afterSave('Renamed and updated links');
 }
 export const wiki = /\[\[([^\]|\n]+)(\|[^\]\n]*)?\]\]/g;
-export function resolve(name: string, s = prefs.space) {
-    return db.notes.find(
+export function isWikiPath(key: string) {
+    const path = key.split(/[?#]/, 1)[0];
+    return path.includes('/') || /\.(md|markdown)$/i.test(path);
+}
+export function resolve(key: string, source: Note, wikiLink = true) {
+    const name = key.trim();
+    if (wikiLink && !isWikiPath(name)) {
+        const title = name.split('#', 1)[0];
+        if (!title && name.startsWith('#')) return source;
+        return db.notes.find(
+            (n) =>
+                !n.deleted &&
+                n.space === source.space &&
+                (n.id === title || n.name.toLowerCase() === title.toLowerCase()),
+        );
+    }
+    const target = localPath(source, name);
+    if (!target) return;
+    const title = target.name.replace(/\.(md|markdown)$/i, '');
+    if (!wikiLink && title === target.name && target.name.includes('.')) return;
+    const matches = db.notes.filter(
         (n) =>
             !n.deleted &&
-            n.space === s &&
-            (n.id === name || n.name.toLowerCase() === name.trim().toLowerCase()),
+            n.space === source.space &&
+            n.parent === target.parent &&
+            n.name.toLowerCase() === title.toLowerCase(),
     );
+    return matches.find((n) => n.name === title) || (matches.length === 1 ? matches[0] : undefined);
 }
 export const edges = computed(() => {
     const a = db.edges.filter(
         (e) => find(e.from)?.space === prefs.space && find(e.to)?.space === prefs.space,
     );
     for (const n of notes.value)
-        for (const m of n.body.replace(/```[\s\S]*?```|`[^`]*`/g, '').matchAll(wiki)) {
-            const t = resolve(m[1]);
+        for (const link of outgoingLinks(n)) {
+            const t = resolve(link.key, n, link.wiki);
             if (
                 t &&
                 t !== n &&
