@@ -357,6 +357,12 @@ export async function init() {
             for (const c of path(n.parent)) if (!prefs.expanded.includes(c.id)) prefs.expanded.push(c.id);
         }
         if (page === 'Category' && cat(id)) prefs.space = cat(id).space;
+        if (page === 'Files' && id) {
+            const folder = cat(id);
+            if (!folder || folder.deleted) return void router.replace('/Files');
+            prefs.space = folder.space;
+            for (const c of path(id)) if (!prefs.expanded.includes(c.id)) prefs.expanded.push(c.id);
+        }
         if (page === 'PDFs' && id) {
             const source = find(db.documents.find((doc) => doc.id === id)?.note_id);
             if (source) prefs.space = source.space;
@@ -385,6 +391,7 @@ export function switchSpace(id: string) {
     go('Home');
 }
 export function modal(name: string, payload: any = null) {
+    if (!payload && ui.page === 'Files' && ['New note', 'New category'].includes(name)) payload = cat(ui.id);
     if (!space.value && ['New note', 'New category', 'Import Markdown', 'Search'].includes(name)) {
         name = 'New space';
         payload = null;
@@ -478,7 +485,7 @@ export function trash(list: Item[], restore = false) {
     const before = group.map((i) => i.deleted);
     group.forEach((i) => (i.deleted = restore ? 0 : Date.now()));
     if (restore) group.forEach((i) => path(i.parent).forEach((c) => (c.deleted = 0)));
-    if (!restore && group.some((i) => i.id === ui.id)) go('All Notes');
+    if (!restore && group.some((i) => i.id === ui.id)) go(ui.page === 'Files' ? 'Files' : 'All Notes');
     notify(restore ? 'Restored' : 'Moved to Trash', () => group.forEach((i, k) => (i.deleted = before[k])));
 }
 export function addTags(names: string) {

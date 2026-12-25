@@ -35,6 +35,7 @@ import FirstSpace from './FirstSpace.vue';
 import Library from './Library.vue';
 import Dialogs from './Dialogs.vue';
 const Reader = defineAsyncComponent(() => import('./Reader.vue')),
+    Explorer = defineAsyncComponent(() => import('./Explorer.vue')),
     Graph = defineAsyncComponent(() => import('./Graph.vue')),
     Study = defineAsyncComponent(() => import('./Study.vue')),
     Documents = defineAsyncComponent(() => import('./Documents.vue')),
@@ -61,7 +62,7 @@ function handleFiles(event: DragEvent) {
     event.stopPropagation();
     const category =
         (event.target as Element).closest<HTMLElement>('[data-category]')?.dataset.category ??
-        (ui.page === 'Category' ? cat(ui.id)?.id || '' : '');
+        (['Category', 'Files'].includes(ui.page) ? cat(ui.id)?.id || '' : '');
     if (event.type === 'dragover') {
         transfer.dropEffect = 'copy';
         dropTarget.value = cat(category)?.name || space.value.name;
@@ -238,15 +239,15 @@ onUnmounted(() => {
                     @click="router.forward()"
                 />
                 <div class="crumb flex items-center min-w-0">
-                    <button class="desktop" @click="go('Home')">{{ space.name }}</button><span class="desktop"
+                    <button class="desktop" @click="go(ui.page === 'Files' ? 'Files' : 'Home')">{{ space.name }}</button><span class="desktop"
                         >/</span
                     >
                     <template v-for="c in path(current?.parent || cat(ui.id)?.parent)" :key="c.id"
-                        ><button class="desktop" @click="go('Category', c.id)">{{ c.name }}</button
+                        ><button class="desktop" @click="go(ui.page === 'Files' ? 'Files' : 'Category', c.id)">{{ c.name }}</button
                         ><span class="desktop">/</span></template
                     >
                     <strong class="truncate">{{
-                        current?.name || (ui.page === 'Category' ? path(ui.id).at(-1)?.name : ui.page)
+                        current?.name || (['Category', 'Files'].includes(ui.page) && cat(ui.id) ? cat(ui.id).name : ui.page)
                     }}</strong>
                 </div>
                 <div class="grow" />
@@ -356,6 +357,7 @@ onUnmounted(() => {
                 v-else-if="ui.page === 'Learning Roadmap'"
             /><Study v-else-if="ui.page === 'Study'" :key="prefs.space + '/' + ui.id" />
             <Documents v-else-if="ui.page === 'PDFs'" :key="prefs.space + '/' + ui.id" />
+            <Explorer v-else-if="ui.page === 'Files'" :key="prefs.space + '/' + ui.id" />
             <Library v-else :key="ui.page + ui.id" />
             <nav v-if="space && ui.mobile && !ui.focus && !current" class="bottom">
                 <button

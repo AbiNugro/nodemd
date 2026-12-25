@@ -1,0 +1,71 @@
+"""Browse the same workspace tree on desktop and mobile."""
+from io import BytesIO
+from zipfile import ZipFile
+from playwright.sync_api import expect, sync_playwright
+from browser_account import OUT, create_space, register
+
+with sync_playwright() as pw:
+    browser = pw.chromium.launch(channel="chrome")
+    page = browser.new_page(viewport={"width": 1280, "height": 850})
+    errors = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    register(page)
+    create_space(page, "Library")
+    explorer = page.locator(".explorer")
+
+    def button(name, scope=explorer):
+        return scope.get_by_role("button", name=name, exact=True)
+
+    def browse():
+        button("Files", page.locator(".sidebar")).click()
+
+    browse()
+    expect(explorer).to_contain_text("This folder is empty")
+    data = BytesIO()
+    with ZipFile(data, "w") as archive:
+        archive.writestr("Course/Week 2/Practice.md", "Try it")
+        archive.writestr("Course/Week 1/Intro.md", "Start here")
+        archive.writestr("Course/Week 10/", "")
+        archive.writestr("Course/schedule.csv", "Day,Topic")
+        archive.writestr("Course/Outline.markdown", "Course outline")
+        archive.writestr("Course/Index.md", "Index")
+        archive.writestr("Root.md", "At root")
+    button("Import").click()
+    page.get_by_label("Markdown files", exact=True).set_input_files(
+        {"name": "Library.zip", "mimeType": "application/zip", "buffer": data.getvalue()}
+    )
+    button("Import 6", page).click()
+    expect(page.locator(".prose")).to_contain_text("At root")
+    button("Saved", page).wait_for()
+    browse()
+    expect(explorer.locator("li")).to_have_count(2)
+    button("Course").click()
+    expect(explorer.locator("li")).to_have_count(6)
+    with page.expect_download() as download:
+        button("schedule.csv").click()
+    assert download.value.path().read_bytes() == b"Day,Topic"
+    search = explorer.get_by_role("searchbox")
+    search.fill("week")
+    expect(explorer.locator("li")).to_have_count(3)
+    search.fill("")
+    button("Week 1").click()
+    page.reload(wait_until="networkidle")
+    expect(button("Intro.md")).to_be_visible()
+    button("Up one folder").click()
+    expect(button("Outline.markdown")).to_be_visible()
+    page.screenshot(path=OUT / "files.png", animations="disabled")
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(button("Week 10")).to_be_visible()
+    assert explorer.evaluate("el => el.scrollWidth <= el.clientWidth")
+    page.screenshot(path=OUT / "files-mobile.png", animations="disabled")
+    button("Week 10").click()
+    expect(explorer).to_contain_text("This folder is empty")
+    button("New folder").click()
+    page.locator("dialog input").first.fill("Examples")
+    button("Create", page).click()
+    expect(button("Examples")).to_be_visible()
+    button("Up one folder").click()
+    page.set_viewport_size({"width": 1280, "height": 850})
+    assert not errors, errors
+    browser.close()
+    print("File explorer passed")

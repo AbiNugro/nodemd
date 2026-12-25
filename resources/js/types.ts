@@ -98,6 +98,7 @@ export const types = [
 ];
 export const nav = {
     Home: 'House',
+    Files: 'FolderOpen',
     'All Notes': 'Files',
     'Graph View': 'Waypoints',
     'Learning Roadmap': 'Route',
