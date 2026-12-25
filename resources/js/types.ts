@@ -10,6 +10,7 @@ export interface Item {
 }
 export interface Note extends Item {
     body: string;
+    extension?: string;
     tags: string[];
     status: string;
     favorite: boolean;

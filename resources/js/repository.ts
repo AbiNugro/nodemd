@@ -1,4 +1,4 @@
-import type { Workspace } from './types';
+import type { Workspace, Item } from './types';
 import { states, types } from './types';
 export const account = document.getElementById('app')!.dataset;
 type Preferences = Record<string, unknown>;
@@ -96,19 +96,54 @@ export function download(name: string, data: BlobPart) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-export async function archive(notes: Workspace['notes']) {
+async function downloadZip(filename: string, entries: Map<string, string>) {
     const { zipSync, strToU8 } = await import('fflate');
-    download(
-        'NodeMD.zip',
-        zipSync(
-            Object.fromEntries(
-                notes.map((n, i) => [
-                    i + 1 + '-' + n.name.replace(/[^\p{L}\d ._-]/gu, '_') + '.md',
-                    strToU8(n.body),
-                ]),
-            ),
-        ).buffer as ArrayBuffer,
+    const files: Record<string, Uint8Array> = Object.create(null);
+    for (const [path, body] of entries) files[path] = strToU8(body);
+    download(filename + '.zip', zipSync(files).buffer as ArrayBuffer);
+}
+
+export function archive(notes: Workspace['notes']) {
+    return downloadZip(
+        'NodeMD',
+        new Map(notes.map((n, i) => [i + 1 + '-' + n.name.replace(/[^\p{L}\d ._-]/gu, '_') + '.md', n.body])),
     );
+}
+
+function archiveName(name: string) {
+    const safe = name.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').replace(/[. ]+$/, '') || '_';
+    return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe) ? '_' + safe : safe;
+}
+
+export function archiveFolder(root: Item, categories: Item[], notes: Workspace['notes']) {
+    const entries = new Map<string, string>();
+    const used = new Set<string>();
+    function uniquePath(parent: string, title: string, extension = '') {
+        const base = parent + archiveName(title);
+        let path = base + extension;
+        for (let i = 2; used.has(path.toLowerCase()); i++) path = base + ' (' + i + ')' + extension;
+        used.add(path.toLowerCase());
+        return path;
+    }
+
+    const children = new Map<string, Item[]>();
+    for (const folder of categories) {
+        if (!children.has(folder.parent)) children.set(folder.parent, []);
+        children.get(folder.parent).push(folder);
+    }
+    const paths = new Map<string, string>();
+    function addFolder(folder: Item, parent: string) {
+        const path = uniquePath(parent, folder.name) + '/';
+        paths.set(folder.id, path);
+        entries.set(path, '');
+        for (const child of children.get(folder.id) || []) addFolder(child, path);
+    }
+    addFolder(root, '');
+    for (const note of notes) {
+        const parent = paths.get(note.parent);
+        if (parent) entries.set(uniquePath(parent, note.name, '.' + (note.extension || 'md')), note.body);
+    }
+    return downloadZip(archiveName(root.name), entries);
 }
 
 export function parseBackup(text: string): Workspace {
@@ -140,6 +175,7 @@ export function parseBackup(text: string): Workspace {
             !Array.isArray(n.tags) ||
             n.tags.some((t) => typeof t !== 'string') ||
             typeof n.body !== 'string' ||
+            (n.extension !== undefined && (typeof n.extension !== 'string' || !/^(md|markdown)$/i.test(n.extension))) ||
             !states.includes(n.status)
         )
             throw Error();

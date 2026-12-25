@@ -87,7 +87,7 @@ async function run() {
                 error.value = file.name + ' must be plain text up to 4 million characters.';
                 return;
             }
-            staged.push({ body, name, parent });
+            staged.push({ body, name, parent, extension: file.name.slice(file.name.lastIndexOf('.') + 1) });
             progress.value++;
         }
         const notes = new Map(existing.value);
@@ -111,6 +111,7 @@ async function run() {
             }
             Object.assign(n, {
                 body: f.body,
+                extension: f.extension,
                 status: status.value,
                 tags: addTags(tags.value),
                 updated: Date.now(),

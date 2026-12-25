@@ -14,6 +14,7 @@ import {
     trash,
     within,
     notify,
+    exportFolder,
 } from './store';
 import { uid, type Item } from './types';
 defineProps<{ parent: string }>();
@@ -31,6 +32,7 @@ function show(e: MouseEvent, c: Item) {
         ['FilePlus', 'Add note', () => modal('New note', c)],
         ['FolderPlus', 'Add subcategory', () => modal('New category', c)],
         ['Upload', 'Import Markdown', () => modal('Import Markdown', { category: c.id })],
+        ['Download', 'Export folder as ZIP', () => exportFolder(c)],
         ['SquarePen', 'Rename, icon & color', () => modal('Edit category', c)],
         ['Copy', 'Duplicate', () => duplicate(c)],
         ['FolderInput', 'Move', () => modal('Move', [c])],

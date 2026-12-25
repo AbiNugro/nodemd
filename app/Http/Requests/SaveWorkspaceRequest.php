@@ -35,6 +35,7 @@ class SaveWorkspaceRequest extends FormRequest
             'changes.edges.*.type' => ['required', Rule::in(['Related to', 'Part of', 'Prerequisite', 'Used in', 'Example of', 'Similar to', 'Depends on'])],
             'changes.edges.*.description' => ['nullable', 'string', 'max:10000'],
             'changes.notes.*.body' => ['present', 'string', 'max:4000000'],
+            'changes.notes.*.extension' => ['sometimes', 'required', 'string', 'regex:/^(md|markdown)$/iD'],
             'changes.notes.*.tags' => ['present', 'array', 'list'],
             'changes.notes.*.tags.*' => ['string', 'max:255'],
             'changes.notes.*.status' => ['required', Rule::in(['Not Started', 'Learning', 'Studied', 'Understood', 'Needs Review'])],
@@ -56,7 +57,7 @@ class SaveWorkspaceRequest extends FormRequest
                 $rules["$base.deleted"] = ['sometimes', ...$time];
             }
             if ($key === 'notes') {
-                $fields .= ',body,tags,status,favorite,created,updated,opened,position';
+                $fields .= ',body,extension,tags,status,favorite,created,updated,opened,position';
                 foreach (['created', 'updated', 'opened', 'position'] as $field) {
                     $rules["$base.$field"] = ['sometimes', ...$time];
                 }

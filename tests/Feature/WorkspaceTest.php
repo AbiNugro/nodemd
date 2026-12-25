@@ -57,6 +57,33 @@ class WorkspaceTest extends TestCase
         $this->getJson('/api/workspace')->assertJsonCount(1, 'data.notes')->assertJsonCount(0, 'data.edges');
     }
 
+    public function test_markdown_extensions_survive_reload_and_old_notes_default_to_md(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $patch = $this->changes();
+        $patch['changes']['notes'][0]['extension'] = 'MarkDown';
+
+        $this->patchJson('/api/workspace', $patch)->assertOk();
+
+        $this->getJson('/api/workspace')->assertOk()
+            ->assertJsonPath('data.notes.0.extension', 'MarkDown')
+            ->assertJsonPath('data.notes.1.extension', 'md');
+    }
+
+    public function test_non_markdown_extension_returns_422_without_saving_the_workspace(): void
+    {
+        $user = User::factory()->create();
+        $this->actingAs($user)->withHeader('X-Account-Id', (string) $user->id);
+        $patch = $this->changes();
+        $patch['changes']['notes'][0]['extension'] = 'md/extra.txt';
+
+        $this->patchJson('/api/workspace', $patch)->assertUnprocessable()
+            ->assertJsonValidationErrors('changes.notes.0.extension');
+
+        $this->getJson('/api/workspace')->assertJsonPath('data', null);
+    }
+
     public function test_reading_and_settings_do_not_create_content_conflicts(): void
     {
         $user = User::factory()->create();

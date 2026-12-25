@@ -113,7 +113,7 @@ class WorkspaceStore
                 }
                 if ($key === 'notes') {
                     unset($item['tags']);
-                    $row += ['created' => 0, 'updated' => 0, 'opened' => 0, 'position' => 0];
+                    $row += ['extension' => 'md', 'created' => 0, 'updated' => 0, 'opened' => 0, 'position' => 0];
                 }
                 $rows[$id] = array_replace($row, $item);
             }

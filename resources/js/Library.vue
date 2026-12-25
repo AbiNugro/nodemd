@@ -8,6 +8,7 @@ import {
     cats,
     cat,
     categoryPath,
+    exportFolder,
     within,
     age,
     connections,
@@ -67,6 +68,18 @@ const list = computed(() => {
                   })[sort.value],
           );
 });
+const hasNoteFilters = computed(
+    () => !!(tag.value || state.value || favorite.value || orphan.value || created.value || updated.value),
+);
+const exportRoot = computed(() => {
+    if (page !== 'Category' || category.value !== ui.id || query.value || hasNoteFilters.value) return;
+    return cats.value.find((c) => c.id === ui.id);
+});
+const exportLabel = computed(() => (exportRoot.value ? 'Export folder as ZIP' : 'Export results as ZIP'));
+function exportResults() {
+    if (exportRoot.value) return exportFolder(exportRoot.value);
+    return archive(list.value);
+}
 function period(n: Note) {
     const d = (new Date().setHours(0, 0, 0, 0) - new Date(n.opened).setHours(0, 0, 0, 0)) / 86400000;
     return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : d < 8 ? 'Previous 7 days' : 'Older';
@@ -163,7 +176,7 @@ function period(n: Note) {
                         :label="key + ' view'"
                         :class="{ active: prefs.view === key }"
                         @click="prefs.view = key"
-                    /><Btn icon="Download" label="Export results as ZIP" @click="archive(list)" />
+                    /><Btn icon="Download" :label="exportLabel" @click="exportResults" />
                 </div>
                 <div class="bar" v-if="filters">
                     <select aria-label="Category" v-model="category">

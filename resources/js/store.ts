@@ -1,7 +1,7 @@
 import { reactive, computed, watch, ref } from 'vue';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { nav, blank, uid, type Note, type Item, type Workspace } from './types';
-import { account, repository, download } from './repository';
+import { account, repository, download, archiveFolder } from './repository';
 export const router = createRouter({
     history: createWebHashHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -157,6 +157,13 @@ async function flush(includeData: boolean) {
     }
 }
 export const save = () => flush(true);
+export async function exportFolder(folder: Item) {
+    try {
+        await archiveFolder(folder, cats.value, notes.value);
+    } catch {
+        notify('Could not export this folder. Try a smaller subfolder or retry.');
+    }
+}
 export const reload = () => location.reload();
 export async function signOut(discard = false) {
     if (!discard && !(await save())) return;
