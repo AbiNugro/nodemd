@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue';
+import { ref, computed, watch, nextTick } from 'vue';
 import {
     ui,
     prefs,
@@ -16,6 +16,7 @@ import {
     actions,
     go,
     modal,
+    menu,
     trash,
     summary,
     switchSpace,
@@ -68,6 +69,7 @@ const list = computed(() => {
                   })[sort.value],
           );
 });
+const sheet = ref<HTMLDialogElement>();
 const hasNoteFilters = computed(
     () => !!(tag.value || state.value || favorite.value || orphan.value || created.value || updated.value),
 );
@@ -80,6 +82,29 @@ function exportResults() {
     if (exportRoot.value) return exportFolder(exportRoot.value);
     return archive(list.value);
 }
+const sheetOpen = ref(false);
+async function toggleFilters() {
+    if (!ui.mobile) {
+        filters.value = !filters.value;
+        return;
+    }
+    sheetOpen.value = true;
+    await nextTick();
+    sheet.value?.showModal();
+}
+const sortedBy = ['Recently updated', 'Recently created', 'A–Z', 'Z–A', 'Learning status', 'Most connected'];
+const filtered = computed(() => !!category.value || hasNoteFilters.value || sort.value !== sortedBy[0]);
+function resetFilters() {
+    category.value = page === 'Category' ? ui.id : '';
+    tag.value = page === 'Tag' ? db.tags.find((t) => t.id === ui.id)?.name || '' : '';
+    state.value = created.value = updated.value = '';
+    favorite.value = orphan.value = false;
+    sort.value = sortedBy[0];
+}
+watch(
+    () => ui.mobile,
+    () => sheet.value?.close(),
+);
 function period(n: Note) {
     const d = (new Date().setHours(0, 0, 0, 0) - new Date(n.opened).setHours(0, 0, 0, 0)) / 86400000;
     return d < 1 ? 'Today' : d < 2 ? 'Yesterday' : d < 8 ? 'Previous 7 days' : 'Older';
@@ -107,8 +132,20 @@ function period(n: Note) {
                     </button></template
                 >
                 <template v-else
-                    ><button class="btn" @click="modal('Import Markdown')"><I name="Upload" />Import</button
-                    ><button class="primary" @click="modal('New note', cat(ui.id))">
+                    ><Btn
+                        v-if="ui.mobile"
+                        icon="Ellipsis"
+                        label="Library actions"
+                        @click="
+                            menu($event, [
+                                ['Upload', 'Import Markdown', () => modal('Import Markdown')],
+                                ['Download', exportLabel, exportResults],
+                            ])
+                        "
+                    />
+                    <button class="btn desktop" @click="modal('Import Markdown')">
+                        <I name="Upload" />Import</button
+                    ><button class="primary desktop" @click="modal('New note', cat(ui.id))">
                         <I name="Plus" />New Note
                     </button></template
                 >
@@ -154,45 +191,81 @@ function period(n: Note) {
                         aria-label="Search notes"
                         placeholder="Search notes…"
                         v-model="query"
-                    /><button class="btn" @click="filters = !filters">
-                        <I name="SlidersHorizontal" />Filter</button
-                    ><select v-if="!history" aria-label="Sort" v-model="sort">
-                        <option
-                            v-for="s in [
-                                'Recently updated',
-                                'Recently created',
-                                'A–Z',
-                                'Z–A',
-                                'Learning status',
-                                'Most connected',
-                            ]"
-                        >
-                            {{ s }}
-                        </option>
-                    </select>
+                    /><button
+                        class="btn"
+                        :class="{ active: filtered || (!ui.mobile && filters) }"
+                        @click="toggleFilters"
+                    >
+                        <I name="SlidersHorizontal" />{{ ui.mobile ? 'Filters' : 'Filter' }}
+                    </button>
+                    <dialog
+                        v-if="sheetOpen"
+                        ref="sheet"
+                        class="filterSheet"
+                        aria-label="Sort and filter"
+                        @close="sheetOpen = false"
+                        @click.self="sheet.close()"
+                        @keydown.stop
+                    >
+                        <div class="p-5">
+                            <div class="flex items-center justify-between mb-4">
+                                <h2>Sort and filter</h2>
+                                <Btn icon="X" label="Close filters" @click="sheet.close()" />
+                            </div>
+                            <div id="libraryControls" class="sheetControls" />
+                            <div class="flex justify-between gap-3 mt-5">
+                                <button class="btn" @click="resetFilters">Reset</button>
+                                <button class="primary" @click="sheet.close()">
+                                    Show {{ list.length }} {{ list.length === 1 ? 'note' : 'notes' }}
+                                </button>
+                            </div>
+                        </div>
+                    </dialog>
+                    <Teleport
+                        v-if="!ui.mobile || sheetOpen"
+                        to="#libraryControls"
+                        :disabled="!ui.mobile"
+                        defer
+                    >
+                        <select v-if="!history" aria-label="Sort" v-model="sort">
+                            <option v-for="s in sortedBy">{{ s }}</option>
+                        </select>
+                        <div class="flex gap-1">
+                            <Btn
+                                v-for="(icon, key) in ui.mobile
+                                    ? { List: 'List', Grid: 'LayoutGrid' }
+                                    : { List: 'List', Grid: 'LayoutGrid', Table: 'Table2' }"
+                                :icon="icon"
+                                :label="key + ' view'"
+                                :class="{ active: prefs.view === key }"
+                                @click="prefs.view = key"
+                            /></div
+                    ></Teleport>
                     <Btn
-                        v-for="(icon, key) in { List: 'List', Grid: 'LayoutGrid', Table: 'Table2' }"
-                        :icon="icon"
-                        :label="key + ' view'"
-                        :class="{ active: prefs.view === key }"
-                        @click="prefs.view = key"
-                    /><Btn icon="Download" :label="exportLabel" @click="exportResults" />
+                        v-if="!ui.mobile"
+                        icon="Download"
+                        :label="exportLabel"
+                        @click="exportResults"
+                    />
                 </div>
-                <div class="bar" v-if="filters">
-                    <select aria-label="Category" v-model="category">
-                        <option value="">All categories</option>
-                        <option v-for="c in cats" :value="c.id">{{ categoryPath(c.id) }}</option></select
-                    ><select aria-label="Tag" v-model="tag">
-                        <option value="">All tags</option>
-                        <option v-for="t in db.tags">{{ t.name }}</option></select
-                    ><select aria-label="Status" v-model="state">
-                        <option value="">All statuses</option>
-                        <option v-for="s in states">{{ s }}</option></select
-                    ><label><input type="checkbox" v-model="favorite" /> Favorites</label
-                    ><label><input type="checkbox" v-model="orphan" /> Unlinked</label
-                    ><label>Created since <input type="date" v-model="created" /></label
-                    ><label>Updated since <input type="date" v-model="updated" /></label>
-                </div>
+                <Teleport v-if="!ui.mobile || sheetOpen" to="#libraryControls" :disabled="!ui.mobile" defer>
+                    <div class="bar" v-if="filters || ui.mobile">
+                        <select aria-label="Category" v-model="category">
+                            <option value="">All categories</option>
+                            <option v-for="c in cats" :value="c.id">{{ categoryPath(c.id) }}</option></select
+                        ><select aria-label="Tag" v-model="tag">
+                            <option value="">All tags</option>
+                            <option v-for="t in db.tags">{{ t.name }}</option></select
+                        ><select aria-label="Status" v-model="state">
+                            <option value="">All statuses</option>
+                            <option v-for="s in states">{{ s }}</option></select
+                        ><label><input type="checkbox" v-model="favorite" /> Favorites</label
+                        ><label><input type="checkbox" v-model="orphan" /> Unlinked</label
+                        ><label>Created since <input type="date" v-model="created" /></label
+                        ><label>Updated since <input type="date" v-model="updated" /></label>
+                        <button v-if="!ui.mobile" class="btn" @click="resetFilters">Reset</button>
+                    </div></Teleport
+                >
                 <div class="bar" v-if="selected.length">
                     {{ selected.length }} selected<button class="btn" @click="selected = list">
                         Select all</button

@@ -374,6 +374,12 @@ export async function copy(s: string) {
 }
 export function actions(e: MouseEvent, n: Note) {
     menu(e, [
+        ...(ui.mobile && current.value === n
+            ? [
+                  ['Maximize', 'Focus mode', () => (ui.focus = true)],
+                  ['PanelRight', 'Document properties', () => (ui.panel = 'Properties')],
+              ]
+            : []),
         ['FileText', 'Open note', () => openNote(n)],
         ['Star', n.favorite ? 'Remove favorite' : 'Add favorite', () => (n.favorite = !n.favorite)],
         ['SquarePen', 'Rename', () => modal('Rename', n)],

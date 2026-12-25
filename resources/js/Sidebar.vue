@@ -45,23 +45,40 @@ function spaces(e: MouseEvent) {
         <div class="sideScroll">
             <div class="cluster">
                 <button @click="modal('Search')"><I name="Search" />Search <kbd>Ctrl K</kbd></button>
-                <button @click="modal('New note')"><I name="SquarePen" />New Note <kbd>Alt N</kbd></button>
-                <button @click="modal('Import Markdown')"><I name="Upload" />Import Markdown</button>
+                <div class="flex items-center">
+                    <button @click="modal('New note')">
+                        <I name="SquarePen" />New Note <kbd>Alt N</kbd>
+                    </button>
+                    <Btn icon="Upload" label="Import Markdown" @click="modal('Import Markdown')" />
+                </div>
             </div>
             <nav class="cluster">
                 <button
-                    v-for="(icon, key) in nav"
+                    v-for="key in ['Home', 'All Notes', 'Graph View', 'Learning Roadmap']"
                     :class="{ active: ui.page === key }"
+                    :aria-current="ui.page === key ? 'page' : undefined"
                     @click="go(String(key))"
                 >
-                    <I :name="icon" />{{ key
+                    <I :name="nav[key]" />{{ key
                     }}<small class="ml-auto" v-if="key === 'All Notes'">{{ notes.length }}</small>
                 </button>
             </nav>
             <div class="groupTitle">
-                <button @click="favorites = !favorites" :aria-expanded="favorites">
-                    <I :name="favorites ? 'ChevronDown' : 'ChevronRight'" :size="14" />Favorites
+                <button
+                    class="grow"
+                    aria-label="Favorites"
+                    :class="{ active: ui.page === 'Favorites' }"
+                    @click="go('Favorites')"
+                >
+                    <I name="Star" :size="15" />Favorites <small class="ml-auto">{{ favs.length }}</small>
                 </button>
+                <Btn
+                    v-if="favs.length"
+                    :icon="favorites ? 'ChevronDown' : 'ChevronRight'"
+                    label="Toggle favorite notes"
+                    @click="favorites = !favorites"
+                    :aria-expanded="favorites"
+                />
             </div>
             <template v-if="favorites"
                 ><button
@@ -74,8 +91,8 @@ function spaces(e: MouseEvent) {
                     <I
                         :name="n.icon"
                         :style="{ color: db.categories.find((c) => c.id === n.parent)?.color }"
-                    /><span class="truncate">{{ n.name }}</span></button
-                ><small v-if="!favs.length" class="px-3">Star a note to pin it here.</small></template
+                    /><span class="truncate">{{ n.name }}</span>
+                </button></template
             >
             <div class="groupTitle">
                 <button @click="categories = !categories" :aria-expanded="categories">
@@ -83,6 +100,16 @@ function spaces(e: MouseEvent) {
                 ><Btn icon="Plus" label="New category" @click="modal('New category')" />
             </div>
             <Tree parent="" v-if="categories" />
+            <nav class="cluster secondaryNav" aria-label="Library tools">
+                <button
+                    v-for="key in ['Recent', 'Tags', 'Trash']"
+                    :class="{ active: ui.page === key }"
+                    :aria-current="ui.page === key ? 'page' : undefined"
+                    @click="go(key)"
+                >
+                    <I :name="nav[key]" />{{ key }}
+                </button>
+            </nav>
         </div>
         <footer>
             <button

@@ -212,6 +212,15 @@
         padding: 3px 7px;
         gap: 0;
     }
+    .top:not(.firstTop) {
+        gap: 0;
+        padding-inline: 6px;
+    }
+    .sidebar .sideScroll .cluster .iconBtn,
+    .sidebar .treeRow .iconBtn {
+        min-width: 44px;
+        min-height: 44px;
+    }
     .crumb {
         margin-left: 4px;
     }
@@ -226,8 +235,50 @@
         min-width: 40px;
         min-height: 42px;
     }
-    .top .iconBtn {
-        min-width: 37px;
+    .top .iconBtn,
+    .docBar .iconBtn,
+    .format .iconBtn,
+    .pageHead .iconBtn,
+    .noteRow .iconBtn,
+    .sheetControls .iconBtn,
+    .libraryTools .btn,
+    .connectionCount {
+        min-width: 44px;
+        min-height: 44px;
+    }
+    .docBar {
+        overflow-x: auto;
+        flex-shrink: 0;
+    }
+    .docBar button {
+        white-space: nowrap;
+        flex-shrink: 0;
+    }
+    .docBar button.saveState {
+        font-size: 0.84rem;
+    }
+    dialog.filterSheet {
+        margin: auto 0 0;
+        width: 100%;
+        max-width: 100%;
+        border-radius: 18px 18px 0 0;
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+    .sheetControls,
+    .sheetControls .bar {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 10px;
+    }
+    .sheetControls :is(select, label) {
+        min-height: 44px;
+    }
+    .sheetControls label {
+        display: flex;
+        align-items: center;
+    }
+    .sheetControls input[type='date'] {
+        margin-left: auto;
     }
     .treeRow .iconBtn {
         min-width: 32px;
@@ -395,11 +446,13 @@
     .libraryTools input[type='search'] {
         width: 55%;
     }
-    .libraryTools select {
-        max-width: calc(100% - 198px);
-    }
     .libraryTools {
         gap: 5px;
+        flex-wrap: nowrap;
+    }
+    .libraryTools input[type='search'] {
+        min-height: 44px;
+        font-size: 16px;
     }
     .pageHead .btn,
     .pageHead .primary {

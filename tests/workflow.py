@@ -94,7 +94,7 @@ with sync_playwright() as pw, tempfile.TemporaryDirectory() as temp:
   assert not page.evaluate('window.unsafe')
  print('trash restore and imports')
  page.set_viewport_size({'width':390,'height':844})
- click('.top button');click('nav.cluster button:has-text(\x22All Notes\x22)')
+ click('.top [aria-label^="Toggle sidebar"]');click('nav.cluster button:has-text(\x22All Notes\x22)')
  loc('input[type=search]').fill('Test2')
  expect(loc('.noteRow')).to_have_count(2)
  page.keyboard.press('Escape')

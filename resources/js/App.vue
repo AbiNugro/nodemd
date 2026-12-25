@@ -238,9 +238,11 @@ onUnmounted(() => {
                         label="Favorite"
                         :class="{ gold: current.favorite }"
                         @click="current.favorite = !current.favorite" /><Btn
+                        v-if="!ui.mobile"
                         icon="Maximize"
                         label="Focus mode"
                         @click="ui.focus = true" /><Btn
+                        v-if="!ui.mobile"
                         icon="PanelRight"
                         label="Document properties"
                         @click="ui.panel = ui.panel ? '' : 'Properties'" /><Btn
@@ -316,7 +318,7 @@ onUnmounted(() => {
                 <button
                     v-for="a in ['Home', 'All Notes', 'New', 'Graph View', 'More']"
                     :class="{ active: ui.page === a }"
-                    @click="a === 'More' ? sidebar() : a === 'New' ? modal('New note') : go(a)"
+                    @click="a === 'More' ? sidebar() : a === 'New' ? modal('New note', cat(ui.id)) : go(a)"
                 >
                     <I :name="nav[a] || (a === 'New' ? 'Plus' : 'Menu')" :size="20" />{{
                         a === 'All Notes' ? 'Notes' : a.replace(' View', '')
