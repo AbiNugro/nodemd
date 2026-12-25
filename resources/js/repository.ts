@@ -83,7 +83,7 @@ async function sync(data: Workspace | null, preferences: Preferences, files: Map
             if (key === 'documents' || key === 'attachments') {
                 const saved = new Set(server.data?.[key].map((d) => d.id));
                 for (const doc of changed as (PdfDocument | Attachment)[]) {
-                    if (key === 'attachments' || !saved.has(doc.id)) doc.file = files.get(doc.id);
+                    if (!saved.has(doc.id)) doc.file = files.get(doc.id);
                 }
             }
             if (changed.length) changes[key] = changed;
@@ -193,7 +193,7 @@ function archiveName(name: string) {
 }
 
 export async function archiveFolder(
-    root: Item,
+    root: Item | Set<string>,
     categories: Item[],
     notes: Workspace['notes'],
     attachments: Attachment[],
@@ -220,21 +220,22 @@ export async function archiveFolder(
         entries.set(path, '');
         for (const child of children.get(folder.id) || []) addFolder(child, path);
     }
-    addFolder(root, '');
+    const selected = root instanceof Set ? root : new Set([root.id]);
+    for (const folder of categories) if (selected.has(folder.id)) addFolder(folder, '');
     for (const note of notes) {
-        const parent = paths.get(note.parent);
-        if (parent) entries.set(uniquePath(parent, note.name, '.' + (note.extension || 'md')), note.body);
+        const parent = selected.has(note.id) ? '' : paths.get(note.parent);
+        if (parent !== undefined) entries.set(uniquePath(parent, note.name, '.' + (note.extension || 'md')), note.body);
     }
     for (const item of attachments) {
-        const parent = paths.get(item.parent);
-        if (!parent) continue;
+        const parent = selected.has(item.id) ? '' : paths.get(item.parent);
+        if (parent === undefined) continue;
         const dot = item.name.lastIndexOf('.');
         entries.set(
             uniquePath(parent, item.name.slice(0, dot), item.name.slice(dot)),
             binary(await repository.attachment(item)),
         );
     }
-    return downloadZip(archiveName(root.name), entries);
+    return downloadZip(root instanceof Set ? 'Selection' : archiveName(root.name), entries);
 }
 
 export function parseBackup(text: string): Workspace {

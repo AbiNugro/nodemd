@@ -86,7 +86,13 @@ class WorkspaceTest extends TestCase
         $this->getJson('/api/workspace/attachments/a1')->assertExactJson(['file' => $file]);
         $this->actingAs($other)->withHeader('X-Account-Id', (string) $other->id)->getJson('/api/workspace/attachments/a1')->assertNotFound();
         $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
-        $this->patchJson('/api/workspace', ['revision' => 1, 'remove' => ['attachments' => ['a1']]])->assertOk();
+        unset($attachment['file']);
+        $attachment['parent'] = '';
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['attachments' => [['id' => 'missing'] + $attachment]]])->assertUnprocessable();
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['attachments' => [$attachment]]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonPath('data.attachments.0.parent', '');
+        $this->getJson('/api/workspace/attachments/a1')->assertExactJson(['file' => $file]);
+        $this->patchJson('/api/workspace', ['revision' => 2, 'remove' => ['attachments' => ['a1']]])->assertOk();
         $this->getJson('/api/workspace/attachments/a1')->assertNotFound();
     }
 

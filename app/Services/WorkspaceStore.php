@@ -165,6 +165,15 @@ class WorkspaceStore
                     continue;
                 }
                 if ($key === 'attachments') {
+                    if (! isset($item['file'])) {
+                        if (! isset($sort[$id])) {
+                            $this->invalid('Missing attachment file.');
+                        }
+                        $this->rows($workspace, $table)->where('id', $id)->update(Arr::only($item, ['parent', 'space', 'name']));
+                        $rows[$id] = true;
+
+                        continue;
+                    }
                     $bytes = base64_decode($item['file'], true);
                     if ($bytes === false || $bytes === '' || strlen($bytes) > 10485760) {
                         $this->invalid('Choose a valid attachment up to 10 MB.');
@@ -187,6 +196,9 @@ class WorkspaceStore
             }
             if ($key === 'documents') {
                 continue;
+            }
+            if ($key === 'attachments') {
+                $rows = array_filter($rows, 'is_array');
             }
             foreach (array_chunk($rows, $key === 'attachments' ? 1 : 100) as $batch) {
                 DB::table($table)->upsert($batch, ['workspace_id', 'id']);

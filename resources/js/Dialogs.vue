@@ -24,6 +24,7 @@ import Versions from './Versions.vue';
 import Recovery from './Recovery.vue';
 import CardForm from './CardForm.vue';
 import { cancelTimer } from './study';
+import { moveFiles } from './files';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
 const PdfImport = defineAsyncComponent(() => import('./PdfImport.vue'));
 const Assistant = defineAsyncComponent(() => import('./Assistant.vue'));
@@ -115,8 +116,13 @@ function submit() {
         openNote(n);
         routerReady();
     } else if (d === 'Rename') rename(p, name);
-    else if (d === 'Move') p.forEach((n) => (n.parent = parent));
-    else if (d === 'Learning status') p.forEach((n) => status(n, form.status));
+    else if (d === 'Move') {
+        const reason = moveFiles(p, parent);
+        if (reason) {
+            error.value = reason;
+            return;
+        }
+    } else if (d === 'Learning status') p.forEach((n) => status(n, form.status));
     else if (d === 'Edit tags' || d === 'Add tags')
         p.forEach((n) => (n.tags = [...new Set([...(edit ? [] : n.tags), ...addTags(form.tags)])]));
     else if (d === 'Add relationship') {
@@ -169,7 +175,7 @@ function submit() {
         nextTick(save);
     }
     close();
-    if (d !== 'Rename')
+    if (d !== 'Rename' && d !== 'Move')
         afterSave(
             d === 'New note'
                 ? 'Note created'

@@ -64,6 +64,14 @@ with sync_playwright() as pw:
     page.locator("dialog input").first.fill("Examples")
     button("Create", page).click()
     expect(button("Examples")).to_be_visible()
+    button("New note").click()
+    page.locator("dialog").get_by_label("Note title").fill("Index")
+    button("Create", page).click()
+    page.locator(".cm-content").wait_for()
+    page.set_viewport_size({"width": 1280, "height": 850})
+    browse()
+    button("Course").click()
+    button("Week 10").click()
     button("Up one folder").click()
     page.set_viewport_size({"width": 1280, "height": 850})
     order = explorer.get_by_label("Sort files")
@@ -84,6 +92,50 @@ with sync_playwright() as pw:
     expect(button("Move down Week 10")).to_be_disabled()
     order.select_option("Original")
     expect(names.first).to_have_text("Week 2")
+    def select(name):
+        explorer.get_by_role("checkbox", name="Select " + name, exact=True).check()
+
+    select("Index.md")
+    search.fill("week")
+    select("all visible items")
+    expect(explorer.get_by_role("status")).to_have_text("3 selected")
+    search.fill("")
+    expect(explorer.locator("input:checked")).to_have_count(0)
+    for name in ["Week 1", "Index.md", "schedule.csv"]:
+        select(name)
+    page.screenshot(path=OUT / "files-selected.png", animations="disabled")
+    with page.expect_download() as archive:
+        button("Export ZIP").click()
+    with ZipFile(archive.value.path()) as zipped:
+        assert sorted(zipped.namelist()) == ["Index.md", "Week 1/", "Week 1/Intro.md", "schedule.csv"]
+        assert zipped.read("schedule.csv") == b"Day,Topic"
+    button("Move").click()
+    dialog = page.locator("dialog")
+    expect(dialog.locator("option", has_text="Week 1").filter(has_not_text="Week 10")).to_have_count(0)
+    dialog.get_by_label("Parent category").select_option(label="Course / Week 10")
+    button("Move", dialog).click()
+    expect(dialog.get_by_role("alert")).to_contain_text("Name already in use")
+    expect(explorer.locator("li")).to_have_count(6)
+    dialog.get_by_label("Parent category").select_option(label="Course / Week 2")
+    with page.expect_response(lambda r: r.request.method == "PATCH" and "attachments" in r.request.post_data) as moved:
+        button("Move", dialog).click()
+    assert moved.value.ok
+    expect(explorer.locator("li")).to_have_count(3)
+    button("Week 2").click()
+    page.reload(wait_until="networkidle")
+    expect(button("Index.md")).to_be_visible()
+    with page.expect_download() as download:
+        button("schedule.csv").click()
+    assert download.value.path().read_bytes() == b"Day,Topic"
+    select("Index.md")
+    select("Practice.md")
+    button("Add tags").click()
+    dialog.get_by_label("Tags").fill("Reviewed")
+    button("Save", dialog).click()
+    button("Trash selected").click()
+    expect(explorer.locator("li")).to_have_count(2)
+    button("Undo", page.locator(".toast")).click()
+    expect(explorer.locator("li")).to_have_count(4)
     assert not errors, errors
     browser.close()
     print("File explorer passed")

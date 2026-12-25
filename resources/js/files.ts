@@ -75,12 +75,32 @@ export function folderActions(e: MouseEvent, c: Item) {
         ['Trash2', 'Move to Trash', () => trash([c])],
     ]);
 }
-export function dropInto(c: Item) {
-    const n = [...cats.value, ...notes.value].find((i) => i.id === ui.drag);
-    if (n && n !== c && !within(c, n.id)) {
-        n.parent = c.id;
-        if (!prefs.expanded.includes(c.id)) prefs.expanded.push(c.id);
-        ui.drag = '';
-        afterSave('Moved into ' + c.name);
+export function moveFiles(items: (Item | Attachment)[], parent: string) {
+    const target = cats.value.find((c) => c.id === parent);
+    if (parent && !target) return 'Destination folder not found.';
+    const ids = new Set(items.map((item) => item.id));
+    if (target && items.some((item) => item.id === parent || within(target, item.id)))
+        return 'A folder cannot be moved inside itself.';
+    const siblings = [...cats.value, ...notes.value, ...db.attachments].filter(
+        (item) => item.space === prefs.space && item.parent === parent && !ids.has(item.id),
+    );
+    const key = (item: Item | Attachment) => fileGroup(item) + '/' + item.name.toLowerCase();
+    const names = new Set(siblings.map(key));
+    for (const item of items) {
+        if (item.space !== prefs.space) return 'Choose files from the current space.';
+        if (names.has(key(item))) return 'Name already in use: ' + item.name;
+        names.add(key(item));
     }
+    for (const item of items) item.parent = parent;
+    if (parent && !prefs.expanded.includes(parent)) prefs.expanded.push(parent);
+    afterSave('Moved to ' + (target?.name || 'Files'));
+}
+export function dropInto(c: Item) {
+    const selection = ui.draggedFiles;
+    ui.draggedFiles = [];
+    const item = [...cats.value, ...notes.value, ...db.attachments].find((i) => i.id === ui.drag);
+    ui.drag = '';
+    if (!item || item.parent === c.id) return;
+    const error = moveFiles(selection.includes(item) ? selection : [item], c.id);
+    if (error) notify(error);
 }

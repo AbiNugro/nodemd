@@ -35,7 +35,7 @@ class SaveWorkspaceRequest extends FormRequest
             'changes.attachments.*.space' => $id,
             'changes.attachments.*.parent' => ['present', 'string', 'max:80'],
             'changes.attachments.*.name' => ['required', 'string', 'max:255', 'regex:~^[^/\\\\\x00-\x1f]+\.(png|jpe?g|webp|gif|avif|bmp|pdf|txt|csv|json|docx?|xlsx?|pptx?|odt|ods|mp3|wav|mp4|webm)$~iD'],
-            'changes.attachments.*.file' => ['required', 'string', 'max:13981016'],
+            'changes.attachments.*.file' => ['sometimes', 'required', 'string', 'max:13981016'],
             'changes.documents.*' => ['array:id,note_id,filename,file,annotations'],
             'changes.documents.*.id' => $id,
             'changes.documents.*.note_id' => $id,

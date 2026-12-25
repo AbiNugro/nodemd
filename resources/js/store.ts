@@ -96,6 +96,7 @@ export const ui = reactive({
     mobile: innerWidth < 768,
     tablet: innerWidth < 1024,
     drag: '',
+    draggedFiles: [] as (Item | Attachment)[],
 });
 const scheme = matchMedia('(prefers-color-scheme:dark)'),
     system = ref(scheme.matches);
@@ -239,7 +240,7 @@ async function flush(includeData: boolean) {
     }
 }
 export const save = () => flush(true);
-export async function exportFolder(folder: Item) {
+export async function exportFolder(folder: Item | Set<string>) {
     try {
         await archiveFolder(folder, cats.value, notes.value, db.attachments);
     } catch {

@@ -49,6 +49,8 @@ defineProps<{ parent: string }>();
                 class="treeRow min-w-36"
                 v-for="file in ordered(db.attachments.filter((a) => a.parent === c.id))"
                 :key="file.id"
+                draggable="true"
+                @dragstart.stop="ui.drag = file.id"
             >
                 <button class="grow min-w-0" :title="'Download ' + file.name" @click="getAttachment(file)">
                     <I :name="imageFile.test(file.name) ? 'Image' : 'Download'" :size="15" />

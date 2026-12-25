@@ -198,7 +198,7 @@ onUnmounted(() => {
         @dragover.capture="handleFiles"
         @drop.capture="handleFiles"
         @dragleave="!$event.relatedTarget && (dropTarget = '')"
-        @dragend="ui.drag = ''"
+        @dragend="ui.drag = ''; ui.draggedFiles = []"
         @pointerdown.capture="
             tip = '';
             if (!pop?.contains($event.target as Node)) ui.menu = null;
