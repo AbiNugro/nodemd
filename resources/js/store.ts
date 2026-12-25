@@ -1,7 +1,7 @@
 import { reactive, computed, watch, ref } from 'vue';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { nav, blank, uid, type Note, type Item, type Workspace } from './types';
-import { account, repository, download, archiveFolder, Conflict } from './repository';
+import { account, repository, download, archiveFolder, Conflict, type Visit } from './repository';
 import { checkpoint, readDrafts, draftError, protectedLocally } from './drafts';
 export const router = createRouter({
     history: createWebHashHistory(),
@@ -15,6 +15,7 @@ export const emptyWorkspace = (): Workspace => ({
     edges: [],
 });
 export const db = reactive(emptyWorkspace());
+export const visits = ref<Visit[]>([]);
 export const prefs = reactive({
     name: '',
     space: '',
@@ -212,6 +213,7 @@ export async function init() {
     const stored = await repository.load();
     Object.assign(prefs, stored.preferences || {}, { name: account.name! });
     if (stored.data) Object.assign(db, stored.data);
+    visits.value = stored.visits ?? [];
     readDrafts(db);
     if (
         !prefs.restore &&
@@ -290,6 +292,7 @@ export async function init() {
         const n = current.value;
         if (n) {
             prefs.space = n.space;
+            if (n.opened) visits.value.push({ id: n.id, opened: n.opened });
             n.opened = Date.now();
             if (!prefs.tabs.includes(id)) prefs.tabs.push(id);
             if (prefs.toc) ui.panel = 'Outline';

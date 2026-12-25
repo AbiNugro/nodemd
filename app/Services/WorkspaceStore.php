@@ -48,7 +48,11 @@ class WorkspaceStore
                 $note['tags'] = $tags[$note['id']] ?? [];
             }
 
-            return ['data' => $data, 'revision' => $workspace->revision, 'preferences' => $workspace->preferences];
+            $visits = $this->rows($workspace, 'note_visits')
+                ->where('opened', '>=', now()->subDays(8)->getTimestampMs())
+                ->get(['note_id as id', 'opened']);
+
+            return ['data' => $data, 'revision' => $workspace->revision, 'preferences' => $workspace->preferences, 'visits' => $visits];
         });
     }
 
@@ -60,6 +64,7 @@ class WorkspaceStore
             $workspace = $account->workspace()->firstOrCreate();
             $changes = $patch['changes'] ?? [];
             $remove = $patch['remove'] ?? [];
+            $this->rememberVisits($workspace, [...($changes['notes'] ?? []), ...($patch['activity'] ?? [])]);
             if ($changes || $remove) {
                 abort_if($workspace->revision !== (int) $patch['revision'], 409, 'Workspace changed in another tab. Export your changes before reloading.');
                 $this->persist($workspace, $changes, $remove);
@@ -85,6 +90,30 @@ class WorkspaceStore
             // A metadata-only request must never promote an outdated client snapshot.
             return $changes || $remove ? $workspace->revision : (int) $patch['revision'];
         }, 3);
+    }
+
+    /** @param  list<array{id: string, opened?: int}>  $updates */
+    private function rememberVisits(Workspace $workspace, array $updates): void
+    {
+        if (! $updates) {
+            return;
+        }
+        // The newest visit stays on the note. Archive it only when another opening replaces it.
+        $cutoff = now()->subDays(8)->getTimestampMs();
+        $next = array_column($updates, 'opened', 'id');
+        $previous = $this->rows($workspace, 'notes')->whereIn('id', array_keys($next))
+            ->whereBetween('opened', [$cutoff, now()->getTimestampMs()])
+            ->get(['id', 'opened']);
+        $visits = [];
+        foreach ($previous as $note) {
+            if (isset($next[$note->id]) && $note->opened !== (int) $next[$note->id]) {
+                $visits[] = ['workspace_id' => $workspace->id, 'note_id' => $note->id, 'opened' => $note->opened];
+            }
+        }
+        if ($visits) {
+            $this->rows($workspace, 'note_visits')->where('opened', '<', $cutoff)->delete();
+            DB::table('note_visits')->upsert($visits, ['workspace_id', 'note_id', 'opened'], ['opened']);
+        }
     }
 
     private function persist(Workspace $workspace, array $changes, array $remove): void

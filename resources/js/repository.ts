@@ -2,7 +2,13 @@ import type { Workspace, Item } from './types';
 import { states, types } from './types';
 export const account = document.getElementById('app')!.dataset;
 type Preferences = Record<string, unknown>;
-type Snapshot = { revision: number; data: Workspace | null; preferences: Preferences | null };
+export type Visit = { id: string; opened: number };
+type Snapshot = {
+    revision: number;
+    data: Workspace | null;
+    preferences: Preferences | null;
+    visits?: Visit[];
+};
 let server: Snapshot;
 let pending = Promise.resolve();
 const collections = ['spaces', 'categories', 'tags', 'notes', 'edges'] as const;

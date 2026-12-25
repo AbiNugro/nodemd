@@ -311,9 +311,6 @@
         flex: none;
         scroll-snap-align: start;
     }
-    .homeGrid {
-        display: block;
-    }
     .recentRow {
         gap: 5px;
         height: 54px;

@@ -312,18 +312,6 @@ footer {
     padding: 16px 18px 17px;
     margin-top: auto;
 }
-.homeGrid {
-    display: grid;
-    grid-template-columns: 1.87fr 1fr;
-    gap: 36px;
-}
-.homeGrid section {
-    min-width: 0;
-}
-.homeGrid .sectionHead {
-    height: 30px;
-    margin-bottom: 10px;
-}
 .recentRow {
     height: 51px;
     border-bottom: 1px solid var(--line);
@@ -377,9 +365,6 @@ progress {
 @media (max-width: 1180px) {
     .page {
         padding: 28px 32px 60px;
-    }
-    .homeGrid {
-        gap: 22px;
     }
     .recentCat {
         display: none;

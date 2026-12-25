@@ -114,6 +114,36 @@ class WorkspaceTest extends TestCase
         $this->actingAs($one)->withHeader('X-Account-Id', (string) $one->id)->getJson('/api/workspace')->assertJsonPath('data.notes.0.name', 'First');
     }
 
+    public function test_learning_activity_keeps_previous_visits_without_counting_scrolls_or_leaking_across_accounts(): void
+    {
+        $this->freezeTime();
+        [$owner, $other] = User::factory()->count(2)->create();
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $input = $this->changes();
+        $yesterday = now()->subDay()->getTimestampMs();
+        $input['changes']['notes'][0]['opened'] = $yesterday;
+        $this->patchJson('/api/workspace', $input)->assertOk();
+        $visit = ['id' => 'n1', 'position' => 42, 'opened' => $yesterday];
+        $this->patchJson('/api/workspace', ['revision' => 1, 'activity' => [$visit]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonCount(0, 'visits');
+        $visit['opened'] = now()->getTimestampMs();
+        $this->patchJson('/api/workspace', ['revision' => 1, 'activity' => [$visit]])->assertJsonPath('revision', 1);
+        $this->getJson('/api/workspace')->assertJsonCount(1, 'visits')->assertJsonPath('visits.0.opened', $yesterday)
+            ->assertJsonPath('data.notes.0.opened', $visit['opened']);
+        $this->actingAs($other)->withHeader('X-Account-Id', (string) $other->id)->patchJson('/api/workspace', $input)->assertOk();
+        $this->getJson('/api/workspace')->assertJsonCount(0, 'visits');
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $note = $input['changes']['notes'][0];
+        $note['opened'] = $visit['opened'] + 100;
+        $note['status'] = 'Understood';
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['notes' => [$note]]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonCount(2, 'visits');
+        $this->travel(9)->days();
+        $this->getJson('/api/workspace')->assertJsonCount(0, 'visits');
+        $this->patchJson('/api/workspace', ['revision' => 2, 'remove' => ['notes' => ['n1'], 'edges' => ['e1']]])->assertOk();
+        $this->assertDatabaseCount('note_visits', 0);
+    }
+
     public function test_note_versions_are_private_and_only_archive_committed_title_or_body_changes(): void
     {
         [$owner, $other] = User::factory()->count(2)->create();
