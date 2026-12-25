@@ -32,6 +32,8 @@ export const prefs = reactive({
     reduce: false,
     mode: 'Read',
     autosave: true,
+    hideGuide: false,
+    visitedGraph: false,
     numbers: true,
     wrap: true,
     tab: 2,
@@ -283,6 +285,7 @@ export async function init() {
             mode: prefs.mode === 'Split' && ui.mobile ? 'Edit' : prefs.mode,
         });
         prefs.last = route.fullPath;
+        if (page === 'Graph View') prefs.visitedGraph = true;
         const n = current.value;
         if (n) {
             prefs.space = n.space;

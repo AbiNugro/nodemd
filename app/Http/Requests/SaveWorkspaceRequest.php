@@ -73,7 +73,7 @@ class SaveWorkspaceRequest extends FormRequest
         foreach (['space', 'defaultSpace', 'startup', 'density', 'font', 'readingFont', 'mode', 'layout', 'color', 'view'] as $key) {
             $prefs[$key] = ['string', 'max:100'];
         }
-        foreach (['restore', 'hidden', 'reduce', 'autosave', 'numbers', 'wrap', 'spell', 'sync', 'progress', 'toc', 'labels', 'groups', 'lines'] as $key) {
+        foreach (['restore', 'hidden', 'reduce', 'autosave', 'numbers', 'wrap', 'spell', 'sync', 'progress', 'toc', 'labels', 'groups', 'lines', 'hideGuide', 'visitedGraph'] as $key) {
             $prefs[$key] = ['boolean'];
         }
         foreach (['width', 'size', 'tab', 'editorSize', 'reading', 'content', 'spacing', 'nodeSize'] as $key) {

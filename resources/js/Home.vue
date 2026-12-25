@@ -20,6 +20,7 @@ import {
     prefs,
 } from './store';
 import Cover from './Cover.vue';
+import GettingStarted from './GettingStarted.vue';
 const studying = computed(() =>
     [...new Set([...recent.value, ...notes.value])].filter((n) => n.status === 'Learning').slice(0, 3),
 );
@@ -79,6 +80,7 @@ const positions = computed(() =>
                         <I name="Upload" />Import Markdown
                     </button>
                 </div>
+                <GettingStarted v-if="!prefs.hideGuide" />
             </div>
         </section>
         <div v-else class="page home">
@@ -90,6 +92,7 @@ const positions = computed(() =>
                 <button class="btn" @click="modal('Import Markdown')"><I name="Upload" />Import</button
                 ><button class="primary desktop" @click="modal('New note')"><I name="Plus" />New Note</button>
             </div>
+            <GettingStarted v-if="!prefs.hideGuide" />
             <div class="sectionHead">
                 <h2>Continue Learning</h2>
                 <button @click="go('Learning Roadmap')">

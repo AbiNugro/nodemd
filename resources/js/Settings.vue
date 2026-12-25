@@ -11,6 +11,7 @@ const settings = {
         ...(db.spaces.length ? { defaultSpace: ['Default space', db.spaces.map((s) => s.id)] } : {}),
         startup: ['Startup page', Object.keys(nav)],
         restore: ['Restore previous session'],
+        hideGuide: ['Hide getting started checklist'],
     },
     Appearance: {
         theme: ['Theme', ['Light', 'Dark', 'System']],
