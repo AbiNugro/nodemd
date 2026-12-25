@@ -69,6 +69,52 @@ with sync_playwright() as pw:
         expect(prose).to_contain_text("Lesson")
     button("Graph View").click()
     expect(page.locator(".legend")).to_contain_text("5 notes · 3 connections")
+    button("Files").click()
+    explorer = page.locator(".explorer")
+    dialog = page.locator("dialog")
+
+    def entry(name):
+        return explorer.get_by_role("button", name=name, exact=True)
+
+    def action(name, label):
+        entry("Options for " + name).click()
+        page.locator(".popover").get_by_text(label, exact=True).click()
+
+    def rename(name):
+        dialog.get_by_label("Name", exact=True).fill(name)
+        dialog.get_by_role("button", name="Save").click()
+
+    entry("Book").click()
+    action("B", "Rename, icon & color")
+    rename("Other folder")
+    entry("Other folder").click()
+    action("Intro.md", "Rename")
+    rename("Intro 2")
+    entry("Up one folder").click()
+    entry("A").click()
+    action("Start.md", "Move")
+    dialog.get_by_label("Parent category").select_option(label="Book")
+    with page.expect_response(lambda r: r.request.method == "PATCH" and "Start" in r.request.post_data) as moved:
+        dialog.get_by_role("button", name="Move", exact=True).click()
+    assert moved.value.ok
+    entry("Up one folder").click()
+    page.reload(wait_until="networkidle")
+    entry("Start.md").click()
+    expect(page.locator(".relations .row")).to_have_count(3)
+    prose.get_by_text("Other", exact=True).click()
+    expect(prose).to_contain_text("Other chapter")
+    button("Book actions").click()
+    with page.expect_download() as archive:
+        button("Export folder as ZIP").click()
+    with ZipFile(archive.value.path()) as zipped:
+        body = zipped.read("Book/Start.md").decode()
+        assert "[Local](./A/Intro.md)" in body, body
+        assert "[[Other folder/Intro 2|Other]]" in body, body
+        assert "[ref]: Other%20folder/Intro%202.md" in body, body
+        assert "[Section](A/Unit%201/%C3%89cole.markdown#test-heading)" in body, body
+        assert "[Broken](../../../Book/Unused.md)" in body
+        assert "~~~\n[[../Unused]]\n~~~" in body
+        assert "[Ignored](../Unused.md)" in body
     assert not errors, errors
     browser.close()
     print("Relative paths, wiki aliases, heading links, backlinks and graph passed")

@@ -12,7 +12,7 @@ import {
 } from './repository';
 import type { Attachment } from './types';
 import { checkpoint, readDrafts, draftError, protectedLocally } from './drafts';
-import { outgoingLinks } from './links';
+import { linkDestinations, outgoingLinks } from './links';
 export const router = createRouter({
     history: createWebHashHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -414,25 +414,81 @@ export function rename(n: Note, name: string) {
     if (
         db.notes.some(
             (i) =>
-                i !== n && i.space === n.space && !i.deleted && i.name.toLowerCase() === name.toLowerCase(),
+                i !== n &&
+                i.space === n.space &&
+                i.parent === n.parent &&
+                !i.deleted &&
+                i.name.toLowerCase() === name.toLowerCase(),
         )
     ) {
         notify('Another note already uses that title');
         return;
     }
-    for (const other of db.notes.filter((o) => o.space === n.space))
-        other.body = other.body.replace(wiki, (match, key, alias) => {
-            if (resolve(key, other)?.id !== n.id || key === n.id) return match;
-            const path = key.split(/[?#]/, 1)[0];
-            const prefix = path.slice(0, path.lastIndexOf('/') + 1);
-            const extension = path.match(/\.(md|markdown)$/i)?.[0] || '';
-            return '[[' + prefix + name + extension + key.slice(path.length) + (alias || '') + ']]';
-        });
-    n.name = name;
+    updatePaths(n.space, () => (n.name = name));
     n.updated = Date.now();
     afterSave('Renamed and updated links');
 }
-export const wiki = /\[\[([^\]|\n]+)(\|[^\]\n]*)?\]\]/g;
+function destinationPath(source: Note, target: Note | Attachment, original: string, wiki: boolean) {
+    const absolute = original.startsWith('/');
+    const from = absolute ? [] : path(source.parent);
+    const to = path(target.parent);
+    let common = 0;
+    while (common < from.length && from[common]?.id === to[common]?.id) common++;
+    const parents = to.slice(common).map((c) => c.name);
+    const extension =
+        'body' in target && /\.(md|markdown)$/i.test(original) ? '.' + (target.extension || 'md') : '';
+    const parts = [...parents, target.name + extension].map((part) => {
+        const encoded = encodeURIComponent(part).replaceAll('(', '%28').replaceAll(')', '%29');
+        return wiki ? encoded.replaceAll('%20', ' ') : encoded;
+    });
+    const up = from.length - common;
+    const dot = original.startsWith('./') || (wiki && !parents.length && !extension);
+    const prefix = absolute ? '/' : up ? '../'.repeat(up) : dot ? './' : '';
+    return prefix + parts.join('/');
+}
+
+// Resolve both ends before a move. A selection can contain the source,
+// the destination and their ancestors, so rewrite only after all paths change.
+export function updatePaths(spaceId: string, change: () => void) {
+    const sources = db.notes.filter((n) => n.space === spaceId && !n.deleted);
+    const references = sources.map((source) => {
+        const links = linkDestinations(source).flatMap((link) => {
+            const target = resolve(link.key, source, link.wiki) || localAttachment(source, link.key);
+            if (!target || link.key === target.id) return [];
+            const plain = link.wiki && !isWikiPath(link.key);
+            if (
+                plain &&
+                sources.some((n) => n !== target && n.name.toLowerCase() === target.name.toLowerCase())
+            )
+                return [];
+            return [{ link, target, name: target.name, plain }];
+        });
+        return { source, links };
+    });
+    change();
+    for (const { source, links } of references) {
+        let body = '',
+            cursor = 0;
+        for (const { link, target, name, plain } of links) {
+            const { key, wiki, start, end } = link;
+            const current = 'body' in target ? resolve(key, source, wiki) : localAttachment(source, key);
+            if (current === target && name === target.name) continue;
+            const raw = source.body.slice(start, end);
+            const original = raw.split(/[?#]/, 1)[0];
+            const simple =
+                plain &&
+                !isWikiPath(target.name) &&
+                !sources.some((n) => n !== target && n.name.toLowerCase() === target.name.toLowerCase());
+            const next = simple ? target.name : destinationPath(source, target, original, wiki);
+            body += source.body.slice(cursor, start) + next + raw.slice(original.length);
+            cursor = end;
+        }
+        if (cursor) {
+            source.body = body + source.body.slice(cursor);
+            source.updated = Date.now();
+        }
+    }
+}
 export function isWikiPath(key: string) {
     const path = key.split(/[?#]/, 1)[0];
     return path.includes('/') || /\.(md|markdown)$/i.test(path);

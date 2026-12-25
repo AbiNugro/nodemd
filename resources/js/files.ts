@@ -9,6 +9,7 @@ import {
     go,
     trash,
     within,
+    updatePaths,
     afterSave,
     exportFolder,
     notify,
@@ -91,7 +92,9 @@ export function moveFiles(items: (Item | Attachment)[], parent: string) {
         if (names.has(key(item))) return 'Name already in use: ' + item.name;
         names.add(key(item));
     }
-    for (const item of items) item.parent = parent;
+    updatePaths(prefs.space, () => {
+        for (const item of items) item.parent = parent;
+    });
     if (parent && !prefs.expanded.includes(parent)) prefs.expanded.push(parent);
     afterSave('Moved to ' + (target?.name || 'Files'));
 }

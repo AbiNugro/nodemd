@@ -110,6 +110,31 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
     with export_folder("Materials copy") as archive:
         assert archive.read("Materials copy/assets/map 1.png") == image
         assert archive.read("Materials copy/week/sample.txt") == b"example"
+    button("Files").click()
+    explorer = page.locator(".explorer")
+    explorer.get_by_role("button", name="Materials", exact=True).click()
+    explorer.get_by_role("button", name="assets", exact=True).click()
+    explorer.get_by_role("button", name="Options for map 1.png").click()
+    button("Rename").click()
+    page.locator("dialog").get_by_label("Name", exact=True).fill("map #2.png")
+    button("Save").click()
+    expect(explorer).to_contain_text("map #2.png")
+    explorer.get_by_label("Select all visible items").check()
+    source = explorer.locator("li").filter(has_text="map #2.png")
+    destination = page.locator(".sidebar .treeRow").filter(has=button("week"))
+    with page.expect_response(lambda r: r.request.method == "PATCH" and "attachments" in r.request.post_data
+                              and "handout.txt" in r.request.post_data) as moved:
+        source.drag_to(destination)
+    assert moved.value.ok
+    expect(explorer).to_contain_text("This folder is empty")
+    page.reload(wait_until="networkidle")
+    with export_folder("Materials") as archive:
+        guide = archive.read("Materials/week/Guide.md").decode()
+        assert "![Map](map%20%232.png)" in guide, guide
+        assert "[Download](handout.txt)" in guide, guide
+        assert archive.read("Materials/week/map #2.png") == image
+    with export_folder("Materials copy") as archive:
+        assert "../assets/map%201.png" in archive.read("Materials copy/week/Guide.md").decode()
     assert not errors, errors
     browser.close()
     print("Attachment import, clipboard, drop, ZIP and backup restore passed")

@@ -15,6 +15,7 @@ import {
     go,
     switchSpace,
     rename,
+    updatePaths,
     status,
     save,
 } from './store';
@@ -25,6 +26,7 @@ import Recovery from './Recovery.vue';
 import CardForm from './CardForm.vue';
 import { cancelTimer } from './study';
 import { moveFiles } from './files';
+import { supported } from './attachments';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
 const PdfImport = defineAsyncComponent(() => import('./PdfImport.vue'));
 const Assistant = defineAsyncComponent(() => import('./Assistant.vue'));
@@ -33,13 +35,14 @@ const d = ui.dialog,
     dialog = ref<HTMLDialogElement>(),
     error = ref(''),
     previous = document.activeElement as HTMLElement;
-const edit = d.startsWith('Edit '),
+const renaming = d === 'Rename' || d === 'Rename attachment',
+    edit = d.startsWith('Edit '),
     danger = /^(Delete|Clear|Replace)/.test(d),
     details = /^(New|Edit) (category|space|tag)$/.test(d);
 const form = reactive({
     ...blank('', d.endsWith('space') ? 'Book' : 'Folder', '#5954e8', prefs.space),
     ...(details && edit ? p : {}),
-    name: (edit && details) || d === 'Rename' ? p.name : typeof p === 'string' ? p : '',
+    name: (edit && details) || renaming ? p.name : typeof p === 'string' ? p : '',
     parent: d === 'Move' ? p[0].parent : cat(p?.id)?.id || '',
     tags: d === 'Edit tags' ? p[0].tags.join(', ') : '',
     status: d === 'Learning status' ? p[0].status : states[0],
@@ -69,7 +72,7 @@ const targets = computed(() =>
 function submit() {
     const name = form.name.trim(),
         { icon, color, description, parent } = form;
-    if ((details || ['Rename', 'New note'].includes(d)) && !name) {
+    if ((details || renaming || d === 'New note') && !name) {
         error.value = 'Enter a name.';
         return;
     }
@@ -91,7 +94,9 @@ function submit() {
         if (edit) {
             if (items === db.tags)
                 for (const n of db.notes) n.tags = n.tags.map((t) => (t === p.name ? name : t));
-            Object.assign(p, { name, icon, color, description });
+            const apply = () => Object.assign(p, { name, icon, color, description });
+            if (items === db.categories && p.name !== name) updatePaths(p.space, apply);
+            else apply();
         } else {
             const item = { ...blank(name, icon, color, prefs.space, parent), description };
             items.push(item);
@@ -115,6 +120,29 @@ function submit() {
         db.notes.push(n);
         openNote(n);
         routerReady();
+    } else if (d === 'Rename attachment') {
+        const extension = p.name.slice(p.name.lastIndexOf('.'));
+        if (
+            !supported(name) ||
+            !name.toLowerCase().endsWith(extension.toLowerCase()) ||
+            /[<>:"|?*]/.test(name)
+        ) {
+            error.value = 'Enter a valid filename ending in ' + extension + '.';
+            return;
+        }
+        if (
+            db.attachments.some(
+                (a) =>
+                    a.id !== p.id &&
+                    a.space === p.space &&
+                    a.parent === p.parent &&
+                    a.name.toLowerCase() === name.toLowerCase(),
+            )
+        ) {
+            error.value = 'Name already in use.';
+            return;
+        }
+        updatePaths(p.space, () => (p.name = name));
     } else if (d === 'Rename') rename(p, name);
     else if (d === 'Move') {
         const reason = moveFiles(p, parent);
@@ -247,9 +275,13 @@ function routerReady() {
                     >
                     This action cannot be undone.
                 </p>
-                <label v-if="details || d === 'New note' || d === 'Rename'"
+                <label v-if="details || d === 'New note' || renaming"
                     >{{ d === 'New note' ? 'Note title' : 'Name'
-                    }}<input autofocus required v-model="form.name" maxlength="150"
+                    }}<input
+                        autofocus
+                        required
+                        v-model="form.name"
+                        :maxlength="d === 'Rename attachment' ? 255 : 150"
                 /></label>
                 <template v-if="details"
                     ><label v-if="d.endsWith('space')">Description<input v-model="form.description" /></label>

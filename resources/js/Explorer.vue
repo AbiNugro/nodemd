@@ -79,6 +79,7 @@ function options(item: Entry, event: MouseEvent) {
     else
         menu(event, [
             ['Download', 'Download attachment', () => getAttachment(item)],
+            ['SquarePen', 'Rename', () => modal('Rename attachment', item)],
             ['FolderInput', 'Move', () => modal('Move', [item])],
             ['Copy', 'Copy Markdown link', () => copy(attachmentLink(item.name))],
             ['Trash2', 'Delete attachment', () => modal('Delete attachment', item)],
