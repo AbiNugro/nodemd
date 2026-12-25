@@ -20,6 +20,8 @@ Route::middleware('guest')->group(function () {
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [SessionController::class, 'destroy'])->name('logout');
     Route::get('/api/workspace', [WorkspaceController::class, 'show'])->name('workspace.show');
+    Route::get('/api/workspace/documents/{document}', [WorkspaceController::class, 'document'])
+        ->where('document', '[a-zA-Z0-9_-]{1,80}')->name('workspace.document');
     Route::post('/api/workspace/assistant', LearningAssistantController::class)
         ->middleware('throttle:12,1')->name('workspace.assistant');
     Route::get('/api/workspace/notes/{note}/versions/{version?}', [WorkspaceController::class, 'versions'])

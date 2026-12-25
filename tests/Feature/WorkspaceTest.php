@@ -57,6 +57,30 @@ class WorkspaceTest extends TestCase
         $this->getJson('/api/workspace')->assertJsonPath('data.sessions', []);
     }
 
+    public function test_pdf_files_load_on_demand_and_annotation_edits_preserve_private_files(): void
+    {
+        [$owner, $other] = User::factory()->count(2)->create();
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $patch = $this->changes();
+        $doc = ['id' => 'pdf1', 'note_id' => 'n1', 'filename' => 'source.pdf', 'annotations' => []];
+        $file = base64_encode("%PDF-1.7\n%%EOF");
+        $patch['changes']['documents'] = [$doc + ['file' => base64_encode('not a PDF')]];
+        $this->patchJson('/api/workspace', $patch)->assertUnprocessable();
+        $patch['changes']['documents'] = [$doc + ['file' => $file]];
+        $this->patchJson('/api/workspace', $patch)->assertOk();
+        $this->getJson('/api/workspace')->assertJsonMissingPath('data.documents.0.file');
+        $doc['annotations'][] = ['id' => 'mark1', 'page' => 1, 'quote' => 'A leaf', 'comment' => '', 'color' => 'green', 'rects' => [[0.1, 0.1, 0.2, 0.04]]];
+        $this->patchJson('/api/workspace', ['revision' => 1, 'changes' => ['documents' => [$doc]]])->assertOk();
+        $this->getJson('/api/workspace')->assertJsonPath('data.documents.0.annotations.0.quote', 'A leaf');
+        $this->getJson('/api/workspace/documents/pdf1')->assertExactJson(['file' => $file]);
+        $doc['annotations'][0]['rects'][0][2] = 9;
+        $this->patchJson('/api/workspace', ['revision' => 2, 'changes' => ['documents' => [$doc]]])->assertUnprocessable();
+        $this->actingAs($other)->withHeader('X-Account-Id', (string) $other->id)->getJson('/api/workspace/documents/pdf1')->assertNotFound();
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $this->patchJson('/api/workspace', ['revision' => 2, 'remove' => ['notes' => ['n1'], 'edges' => ['e1']]])->assertOk();
+        $this->getJson('/api/workspace/documents/pdf1')->assertNotFound();
+    }
+
     public function test_guests_are_denied(): void
     {
         $this->getJson('/api/workspace/notes/n1/versions')->assertUnauthorized();

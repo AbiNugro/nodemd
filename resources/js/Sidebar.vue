@@ -55,7 +55,7 @@ function spaces(e: MouseEvent) {
             </div>
             <nav class="cluster">
                 <button
-                    v-for="key in ['Home', 'All Notes', 'Graph View', 'Learning Roadmap', 'Study']"
+                    v-for="key in ['Home', 'All Notes', 'Graph View', 'Learning Roadmap', 'Study', 'PDFs']"
                     :class="{ active: ui.page === key }"
                     :aria-current="ui.page === key ? 'page' : undefined"
                     @click="go(String(key))"

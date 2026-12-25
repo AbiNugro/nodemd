@@ -15,6 +15,7 @@ export const emptyWorkspace = (): Workspace => ({
     edges: [],
     cards: [],
     sessions: [],
+    documents: [],
 });
 export const db = reactive(emptyWorkspace());
 export const visits = ref<Visit[]>([]);
@@ -192,7 +193,7 @@ export async function exportWorkspace() {
     try {
         await repository.backup(db);
     } catch {
-        notify('Could not download the workspace backup.');
+        notify('Could not download all PDFs. Reconnect and retry the export.');
     }
 }
 export const reload = () => location.reload();
@@ -301,6 +302,10 @@ export async function init() {
             for (const c of path(n.parent)) if (!prefs.expanded.includes(c.id)) prefs.expanded.push(c.id);
         }
         if (page === 'Category' && cat(id)) prefs.space = cat(id).space;
+        if (page === 'PDFs' && id) {
+            const source = find(db.documents.find((doc) => doc.id === id)?.note_id);
+            if (source) prefs.space = source.space;
+        }
         document.title = (n?.name || page) + ' · NodeMD';
     });
 }
@@ -430,6 +435,7 @@ export function actions(e: MouseEvent, n: Note) {
         ['Activity', 'Learning status', () => modal('Learning status', [n])],
         ['Layers', 'New flashcard', () => modal('New flashcard', n.id)],
         ['Sparkles', 'Learning assistant', () => modal('Learning assistant', { note: n })],
+        ['FileUp', 'Attach PDF', () => modal('Import PDF', n.id)],
         ['Tags', 'Edit tags', () => modal('Edit tags', [n])],
         ['FolderInput', 'Move', () => modal('Move', [n])],
         [

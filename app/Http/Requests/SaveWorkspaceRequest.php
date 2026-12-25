@@ -15,7 +15,7 @@ class SaveWorkspaceRequest extends FormRequest
     public function rules(): array
     {
         $id = ['required', 'string', 'regex:/^[a-zA-Z0-9_-]{1,80}$/D'];
-        $sets = 'array:spaces,categories,tags,notes,edges,cards,sessions';
+        $sets = 'array:spaces,categories,tags,notes,edges,cards,sessions,documents';
         $timestamp = ['required', 'integer:strict', 'between:0,8640000000000000'];
         $count = ['required', 'integer:strict', 'between:0,2147483647'];
         $rules = [
@@ -30,6 +30,21 @@ class SaveWorkspaceRequest extends FormRequest
             'remove' => ['sometimes', $sets],
             'remove.*' => ['array', 'list'],
             'remove.*.*' => $id,
+            'changes.documents.*' => ['array:id,note_id,filename,file,annotations'],
+            'changes.documents.*.id' => $id,
+            'changes.documents.*.note_id' => $id,
+            'changes.documents.*.filename' => ['required', 'string', 'max:255', 'ends_with:.pdf,.PDF'],
+            'changes.documents.*.file' => ['sometimes', 'required', 'string', 'max:13981016'],
+            'changes.documents.*.annotations' => ['present', 'array', 'list', 'max:1000'],
+            'changes.documents.*.annotations.*' => ['array:id,page,quote,comment,color,rects'],
+            'changes.documents.*.annotations.*.id' => [...$id, 'distinct:strict'],
+            'changes.documents.*.annotations.*.page' => ['required', 'integer:strict', 'between:1,1000000'],
+            'changes.documents.*.annotations.*.quote' => ['present', 'string', 'max:8000'],
+            'changes.documents.*.annotations.*.comment' => ['present', 'string', 'max:4000'],
+            'changes.documents.*.annotations.*.color' => ['required', Rule::in(['yellow', 'green', 'blue', 'pink'])],
+            'changes.documents.*.annotations.*.rects' => ['present', 'array', 'list', 'max:150'],
+            'changes.documents.*.annotations.*.rects.*' => ['array', 'list', 'size:4'],
+            'changes.documents.*.annotations.*.rects.*.*' => ['numeric:strict', 'between:0,1'],
             'changes.cards.*' => ['array:id,note_id,front,back,due,interval_days,reviews,last_review,rating'],
             'changes.cards.*.id' => $id,
             'changes.cards.*.note_id' => $id,

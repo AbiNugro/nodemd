@@ -51,6 +51,22 @@ export interface StudySession {
     good: number;
     easy: number;
 }
+export const markColors = ['yellow', 'green', 'blue', 'pink'] as const;
+export interface Annotation {
+    id: string;
+    page: number;
+    quote: string;
+    comment: string;
+    color: (typeof markColors)[number];
+    rects: number[][];
+}
+export interface PdfDocument {
+    id: string;
+    note_id: string;
+    filename: string;
+    annotations: Annotation[];
+    file?: string;
+}
 export interface Workspace {
     spaces: Item[];
     categories: Item[];
@@ -59,6 +75,7 @@ export interface Workspace {
     edges: Edge[];
     cards: Flashcard[];
     sessions: StudySession[];
+    documents: PdfDocument[];
 }
 export const states = ['Not Started', 'Learning', 'Studied', 'Understood', 'Needs Review'];
 export const colors = ['#777b85', '#ce8209', '#3481df', '#0a9986', '#d74b62'];
@@ -77,6 +94,7 @@ export const nav = {
     'Graph View': 'Waypoints',
     'Learning Roadmap': 'Route',
     Study: 'Layers',
+    PDFs: 'FileText',
     Favorites: 'Star',
     Recent: 'Clock3',
     Tags: 'Tags',

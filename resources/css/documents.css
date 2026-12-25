@@ -1,4 +1,6 @@
-.noteTools {
+.noteTools,
+.pdfToolbar,
+.pdfAttachment {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -7,6 +9,153 @@
 .noteTools .connectionCount {
     margin-left: -6px;
 }
+.pdfAttachment {
+    width: 100%;
+    flex-wrap: nowrap;
+    padding: 10px;
+    border: 1px solid var(--line);
+    margin: 8px 0;
+    text-align: left;
+}
+.pdfAttachment small {
+    margin-left: auto;
+    flex: none;
+}
+.pdfAttachment svg,
+.pdfToolbar .link svg {
+    color: var(--accent);
+}
+.pdfToolbar {
+    padding: 7px 16px;
+    border-bottom: 1px solid var(--line);
+    flex: none;
+    color: var(--secondary);
+    font-size: 0.94rem;
+}
+.pdfToolbar strong {
+    color: var(--ink);
+    flex-basis: 0;
+}
+.pdfControls {
+    gap: 5px;
+}
+.pdfControls input[type='number'] {
+    width: 50px;
+    min-height: 30px;
+    padding: 4px;
+    text-align: center;
+    appearance: textfield;
+}
+.pdfControls input::-webkit-inner-spin-button {
+    appearance: none;
+}
+.pdfBody {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+}
+.pdfFrame {
+    overflow: auto;
+    flex: 1;
+    min-width: 0;
+    background: var(--sub);
+    padding: 16px;
+    position: relative;
+}
+.pdfPage {
+    position: relative;
+    width: max-content;
+    margin: 0 auto;
+    background: white;
+    box-shadow: 0 1px 5px #1112;
+}
+.pdfPage canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+.pdfLoading {
+    position: absolute;
+    inset: 24px auto auto 24px;
+    z-index: 2;
+    background: var(--bg);
+    padding: 6px 10px;
+    border-radius: 8px;
+}
+.pdfPage .textLayer {
+    position: absolute;
+    inset: 0;
+    overflow: clip;
+    line-height: 1;
+    text-align: initial;
+    transform-origin: 0 0;
+    text-size-adjust: none;
+    forced-color-adjust: none;
+    --min-font-size: 1;
+    --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+    --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdfPage .textLayer :is(span, br) {
+    color: transparent;
+    position: absolute;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0 0;
+    user-select: text;
+    font-size: calc(var(--text-scale-factor) * var(--font-height, 0));
+    transform: rotate(var(--rotate, 0deg)) scaleX(var(--scale-x, 1)) scale(var(--min-font-size-inv));
+}
+.pdfPage .textLayer .markedContent {
+    display: contents;
+}
+.pdfPage .textLayer ::selection {
+    background: #6762ff50;
+    color: transparent;
+}
+.yellow {
+    --mark: #ffd35b;
+}
+.green {
+    --mark: #63deb2;
+}
+.blue {
+    --mark: #7abbff;
+}
+.pink {
+    --mark: #ffa9ca;
+}
+.pdfHighlight span {
+    position: absolute;
+    pointer-events: none;
+    background: var(--mark);
+    opacity: 0.48;
+    mix-blend-mode: multiply;
+}
+.pdfHighlight.chosen span {
+    box-shadow: 0 1px 0 var(--accent);
+}
+.pdfPanel {
+    flex: none;
+    overflow: auto;
+    min-width: 0;
+    width: 310px;
+    background: var(--bg);
+    border-left: 1px solid var(--line);
+    padding: 16px;
+}
+.pdfPanel article {
+    border-top: 1px solid var(--line);
+    padding: 12px 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+}
+.pdfPanel blockquote {
+    border-left: 3px solid var(--mark);
+    padding: 8px 12px;
+    background: color-mix(in srgb, var(--mark) 15%, var(--bg));
+}
 .materialText {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -14,6 +163,18 @@
     overflow: auto;
     line-height: 1.6;
     font-size: 0.96rem;
+}
+.markColor {
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    background: var(--mark);
+    justify-content: center;
+    color: #18181a;
+}
+.markColor:hover {
+    background: var(--mark);
+    outline: 1px solid var(--secondary);
 }
 .assistantForm details {
     font-size: 0.94rem;
@@ -26,6 +187,28 @@
     grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 767px) {
+    .pdfToolbar {
+        padding: 5px 9px;
+        gap: 5px;
+    }
+    .pdfControls {
+        justify-content: center;
+        gap: 2px 5px;
+    }
+    .pdfControls .grow {
+        flex-basis: 100%;
+    }
+    .pdfControls :is(.primary, .btn) {
+        padding: 6px 10px;
+    }
+    .pdfPanel {
+        position: absolute;
+        inset: 0 0 0 auto;
+        z-index: 3;
+        width: min(100%, 360px);
+        box-shadow: var(--shadow);
+    }
+    .pdfPanel textarea,
     .assistantForm textarea {
         font-size: 16px;
     }

@@ -14,6 +14,7 @@ class WorkspaceStore
     private const TABLES = [
         'spaces' => 'spaces', 'categories' => 'categories', 'tags' => 'tags',
         'notes' => 'notes', 'edges' => 'relationships', 'cards' => 'flashcards', 'sessions' => 'study_sessions',
+        'documents' => 'pdf_documents',
     ];
 
     private function rows(Workspace $workspace, string $table): Builder
@@ -30,8 +31,12 @@ class WorkspaceStore
             }
             $data = [];
             foreach (self::TABLES as $key => $table) {
-                $data[$key] = $this->rows($workspace, $table)->orderBy('sort_index')->get()->map(function ($row) use ($key) {
+                $columns = $key === 'documents' ? ['id', 'note_id', 'filename', 'annotations'] : ['*'];
+                $data[$key] = $this->rows($workspace, $table)->orderBy('sort_index')->get($columns)->map(function ($row) use ($key) {
                     $item = Arr::except((array) $row, ['workspace_id', 'sort_index']);
+                    if ($key === 'documents') {
+                        $item['annotations'] = json_decode($item['annotations'], true, flags: JSON_THROW_ON_ERROR);
+                    }
                     if (in_array($key, ['spaces', 'tags'], true)) {
                         $item += ['space' => '', 'parent' => ''];
                     }
@@ -131,7 +136,7 @@ class WorkspaceStore
             if ($key === 'notes') {
                 $this->archiveVersions($workspace, $changes[$key]);
             }
-            if (in_array($key, ['cards', 'sessions'], true)) {
+            if (in_array($key, ['cards', 'sessions', 'documents'], true)) {
                 [$parent, $column] = $key === 'sessions' ? ['spaces', 'space'] : ['notes', 'note_id'];
                 $references = array_unique(array_column($changes[$key], $column));
                 $known = $this->rows($workspace, $parent)->whereIn('id', $references)->pluck('id')->all();
@@ -148,6 +153,12 @@ class WorkspaceStore
                     $this->invalid('Duplicate item ID.');
                 }
                 $row = ['workspace_id' => $workspace->id, 'sort_index' => $sort[$id] ?? $next++];
+                if ($key === 'documents') {
+                    $this->saveDocument($workspace, $item, $row['sort_index']);
+                    $rows[$id] = true;
+
+                    continue;
+                }
                 if ($key !== 'cards' && $key !== 'sessions') {
                     $row['description'] = null;
                 }
@@ -162,6 +173,9 @@ class WorkspaceStore
                     $row += ['extension' => 'md', 'created' => 0, 'updated' => 0, 'opened' => 0, 'position' => 0];
                 }
                 $rows[$id] = array_replace($row, $item);
+            }
+            if ($key === 'documents') {
+                continue;
             }
             foreach (array_chunk($rows, 100) as $batch) {
                 DB::table($table)->upsert($batch, ['workspace_id', 'id']);
@@ -183,6 +197,34 @@ class WorkspaceStore
                 DB::table('note_tag')->insert($batch);
             }
         }
+    }
+
+    /** @param array{id:string,note_id:string,filename:string,file?:string,annotations:list<array<string,mixed>>} $item */
+    private function saveDocument(Workspace $workspace, array $item, int $sort): void
+    {
+        $target = $this->rows($workspace, 'pdf_documents')->where('id', $item['id']);
+        $item['annotations'] = json_encode($item['annotations'], JSON_THROW_ON_ERROR);
+        if (isset($item['file'])) {
+            $bytes = base64_decode($item['file'], true);
+            if ($bytes === false || strlen($bytes) > 10485760 || ! str_starts_with($bytes, '%PDF-') || ! str_contains(substr($bytes, -1024), '%%EOF')) {
+                $this->invalid('Choose a valid PDF up to 10 MB.');
+            }
+        }
+        if ($target->exists()) {
+            $target->update($item);
+        } elseif (isset($item['file'])) {
+            DB::table('pdf_documents')->insert($item + ['workspace_id' => $workspace->id, 'sort_index' => $sort]);
+        } else {
+            $this->invalid('Missing PDF file.');
+        }
+    }
+
+    public function document(User $user, string $document): string
+    {
+        $file = $this->rows($user->workspace()->firstOrFail(), 'pdf_documents')->where('id', $document)->value('file');
+        abort_if($file === null, 404);
+
+        return $file;
     }
 
     /** @param  list<array{id: string, name: string, body: string}>  $notes */

@@ -2,6 +2,8 @@
 import { computed, ref, watch, nextTick, onMounted, defineAsyncComponent } from 'vue';
 import {
     current,
+    db,
+    go,
     notes,
     ui,
     prefs,
@@ -239,10 +241,23 @@ function drag(e: PointerEvent) {
                         <button class="connectionCount addFlashcard" @click="modal('New flashcard', n.id)">
                             <I name="Layers" :size="15" /> New flashcard
                         </button>
+                        <button class="connectionCount" @click="modal('Import PDF', n.id)">
+                            <I name="FileUp" :size="15" />Attach PDF
+                        </button>
                         <button class="connectionCount" @mousedown.prevent @click="assist">
                             <I name="Sparkles" :size="15" />Learning assistant
                         </button>
                     </div>
+                    <button
+                        class="pdfAttachment"
+                        v-for="doc in db.documents.filter((d) => d.note_id === n.id)"
+                        :key="doc.id"
+                        @click="go('PDFs', doc.id)"
+                    >
+                        <I name="FileText" /><span class="truncate">{{ doc.filename }}</span
+                        ><small>{{ doc.annotations.length }} annotations</small
+                        ><I name="ArrowUpRight" :size="14" />
+                    </button>
                     <article
                         :key="String(dark)"
                         class="prose"

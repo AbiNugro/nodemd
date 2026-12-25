@@ -36,6 +36,7 @@ import Dialogs from './Dialogs.vue';
 const Reader = defineAsyncComponent(() => import('./Reader.vue')),
     Graph = defineAsyncComponent(() => import('./Graph.vue')),
     Study = defineAsyncComponent(() => import('./Study.vue')),
+    Documents = defineAsyncComponent(() => import('./Documents.vue')),
     Settings = defineAsyncComponent(() => import('./Settings.vue')),
     Roadmap = defineAsyncComponent(() => import('./Roadmap.vue'));
 const pop = ref<HTMLElement>(),
@@ -344,6 +345,7 @@ onUnmounted(() => {
             /><Settings v-else-if="ui.page === 'Settings'" /><Roadmap
                 v-else-if="ui.page === 'Learning Roadmap'"
             /><Study v-else-if="ui.page === 'Study'" :key="prefs.space + '/' + ui.id" />
+            <Documents v-else-if="ui.page === 'PDFs'" :key="prefs.space + '/' + ui.id" />
             <Library v-else :key="ui.page + ui.id" />
             <nav v-if="space && ui.mobile && !ui.focus && !current" class="bottom">
                 <button

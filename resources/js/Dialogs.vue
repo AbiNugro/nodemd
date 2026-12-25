@@ -25,6 +25,7 @@ import Recovery from './Recovery.vue';
 import CardForm from './CardForm.vue';
 import { cancelTimer } from './study';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
+const PdfImport = defineAsyncComponent(() => import('./PdfImport.vue'));
 const Assistant = defineAsyncComponent(() => import('./Assistant.vue'));
 const d = ui.dialog,
     p = ui.payload,
@@ -132,12 +133,14 @@ function submit() {
         db.notes.forEach((n) => (n.tags = n.tags.filter((t) => t !== p.name)));
     } else if (d === 'Delete relationship') db.edges = db.edges.filter((e) => e.id !== p.id);
     else if (d === 'Delete flashcard') db.cards = db.cards.filter((card) => card.id !== p.id);
+    else if (d === 'Delete PDF') db.documents = db.documents.filter((doc) => doc.id !== p.id);
     else if (d === 'Delete space' || d === 'Delete permanently') {
         const remove = (i) =>
             d === 'Delete space' ? i.space === p.id : p.some((o) => o.id === i.id || within(i, o.id));
         db.notes = db.notes.filter((i) => !remove(i));
         const remaining = new Set(db.notes.map((n) => n.id));
         db.cards = db.cards.filter((card) => remaining.has(card.note_id));
+        db.documents = db.documents.filter((doc) => remaining.has(doc.note_id));
         db.categories = db.categories.filter((i) => !remove(i));
         db.edges = db.edges.filter(
             (e) => db.notes.some((n) => n.id === e.from) && db.notes.some((n) => n.id === e.to),
@@ -199,6 +202,7 @@ function routerReady() {
         <Search v-if="d === 'Search'" />
         <Versions v-else-if="d === 'Version history'" :n="p" />
         <Recovery v-else-if="d === 'Recover drafts'" />
+        <PdfImport v-else-if="d === 'Import PDF'" />
         <Assistant v-else-if="d === 'Learning assistant'" />
         <CardForm v-else-if="d === 'New flashcard' || d === 'Edit flashcard'" />
         <form v-else @submit.prevent="submit">
@@ -227,10 +231,10 @@ function routerReady() {
                     }}
                     {{ p?.name || '' }}.
                     <template v-if="d === 'Delete permanently'"
-                        >Linked flashcards will also be deleted.</template
+                        >Linked flashcards and PDFs will also be deleted.</template
                     >
                     <template v-if="d === 'Delete space'"
-                        >This includes its flashcards and study history.</template
+                        >This includes its PDFs, flashcards and study history.</template
                     >
                     This action cannot be undone.
                 </p>

@@ -1,5 +1,5 @@
-import type { Workspace, Item } from './types';
-import { ratings, states, types } from './types';
+import type { Workspace, PdfDocument, Item } from './types';
+import { markColors, ratings, states, types } from './types';
 export const account = document.getElementById('app')!.dataset;
 type Preferences = Record<string, unknown>;
 export type Visit = { id: string; opened: number };
@@ -19,6 +19,7 @@ const collections = [
     'edges',
     'cards',
     'sessions',
+    'documents',
 ] as const;
 
 export class Conflict extends Error {}
@@ -54,7 +55,7 @@ async function request(patch?: string, path = '', options?: { method: 'POST'; si
 }
 
 // Compare against the last acknowledged version, never against a queued request.
-async function sync(data: Workspace | null, preferences: Preferences) {
+async function sync(data: Workspace | null, preferences: Preferences, files: Map<string, string>) {
     const changes = {},
         remove = {};
     const activity: { id: string; opened: number; position: number }[] = [];
@@ -77,6 +78,12 @@ async function sync(data: Workspace | null, preferences: Preferences) {
                 }
                 return different;
             });
+            if (key === 'documents') {
+                const saved = new Set(server.data?.documents.map((d) => d.id));
+                for (const doc of changed as PdfDocument[]) {
+                    if (!saved.has(doc.id)) doc.file = files.get(doc.id);
+                }
+            }
             if (changed.length) changes[key] = changed;
             if (before.size) remove[key] = Array.from(before.keys());
         }
@@ -89,6 +96,7 @@ async function sync(data: Workspace | null, preferences: Preferences) {
     const result = await request(
         JSON.stringify({ revision: server.revision, changes, remove, activity, preferences: settings }),
     );
+    for (const doc of data?.documents || []) delete doc.file;
     server = { revision: result.revision, data: data || server.data, preferences };
 }
 export const repository = {
@@ -113,10 +121,19 @@ export const repository = {
         return structuredClone(server);
     },
     save(data: Workspace | null, preferences: Preferences) {
-        const snapshot = JSON.parse(JSON.stringify({ data, preferences }));
-        const task = pending.then(() => sync(snapshot.data, snapshot.preferences));
+        const files = new Map<string, string>();
+        const snapshot = JSON.parse(
+            JSON.stringify({ data, preferences }, function (key, value) {
+                if (key !== 'file') return value;
+                files.set(this.id, value);
+            }),
+        );
+        const task = pending.then(() => sync(snapshot.data, snapshot.preferences, files));
         pending = task.catch(() => {});
         return task;
+    },
+    async pdf(doc: PdfDocument): Promise<string> {
+        return doc.file || (await request(undefined, '/documents/' + encodeURIComponent(doc.id))).file;
     },
     async ask(source: string, question: string, signal: AbortSignal): Promise<string> {
         return (await request(JSON.stringify({ source, question }), '/assistant', { method: 'POST', signal }))
@@ -124,6 +141,7 @@ export const repository = {
     },
     async backup(data: Workspace) {
         const snapshot = JSON.parse(JSON.stringify(data)) as Workspace;
+        for (const doc of snapshot.documents) doc.file = await repository.pdf(doc);
         download('NodeMD.json', JSON.stringify(snapshot));
     },
     async browserBackup() {
@@ -201,8 +219,9 @@ export function parseBackup(text: string): Workspace {
         categories,
         cards = [],
         sessions = [],
+        documents = [],
     } = JSON.parse(text) as Workspace;
-    if (![spaces, notes, tags, edges, categories, cards, sessions].every(Array.isArray))
+    if (![spaces, notes, tags, edges, categories, cards, sessions, documents].every(Array.isArray))
         throw Error();
     const ids = new Set<string>();
     for (const item of [
@@ -213,6 +232,7 @@ export function parseBackup(text: string): Workspace {
         ...edges,
         ...cards,
         ...sessions,
+        ...documents,
     ]) {
         if (typeof item.id !== 'string' || !/^[\w-]{1,80}$/.test(item.id) || ids.has(item.id)) throw Error();
         ids.add(item.id);
@@ -280,5 +300,45 @@ export function parseBackup(text: string): Workspace {
         )
             throw Error();
     }
-    return { spaces, notes, tags, edges, categories, cards, sessions };
+    for (const doc of documents) {
+        if (
+            !sources.has(doc.note_id) ||
+            typeof doc.filename !== 'string' ||
+            !/\.pdf$/i.test(doc.filename) ||
+            doc.filename.length > 255 ||
+            !doc.file ||
+            doc.file.length > 13981016 ||
+            !Array.isArray(doc.annotations) ||
+            doc.annotations.length > 1000
+        )
+            throw Error();
+        const bytes = atob(doc.file);
+        if (!bytes.startsWith('%PDF-') || !bytes.slice(-1024).includes('%%EOF') || bytes.length > 10485760)
+            throw Error();
+        for (const a of doc.annotations) {
+            if (
+                typeof a.id !== 'string' ||
+                !/^[\w-]{1,80}$/.test(a.id) ||
+                ids.has(a.id) ||
+                !count(a.page, 1000000) ||
+                !a.page ||
+                !markColors.includes(a.color) ||
+                typeof a.quote !== 'string' ||
+                a.quote.length > 8000 ||
+                typeof a.comment !== 'string' ||
+                a.comment.length > 4000 ||
+                !Array.isArray(a.rects) ||
+                a.rects.length > 150 ||
+                a.rects.some(
+                    (r) =>
+                        !Array.isArray(r) ||
+                        r.length !== 4 ||
+                        r.some((n) => !Number.isFinite(n) || n < 0 || n > 1),
+                )
+            )
+                throw Error();
+            ids.add(a.id);
+        }
+    }
+    return { spaces, notes, tags, edges, categories, cards, sessions, documents };
 }

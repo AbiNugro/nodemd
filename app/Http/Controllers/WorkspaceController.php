@@ -23,6 +23,13 @@ class WorkspaceController extends Controller
         return response()->json($store->versions($request->user(), $note, $version))->header('Cache-Control', 'private, no-store');
     }
 
+    public function document(Request $request, WorkspaceStore $store, string $document): JsonResponse
+    {
+        abort_unless($request->header('X-Account-Id') === (string) $request->user()->id, 403);
+
+        return response()->json(['file' => $store->document($request->user(), $document)])->header('Cache-Control', 'private, no-store');
+    }
+
     public function update(SaveWorkspaceRequest $request, WorkspaceStore $store): JsonResponse
     {
         return response()->json(['revision' => $store->apply($request->user(), $request->validated())]);

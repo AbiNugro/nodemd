@@ -5,6 +5,7 @@ import { bunny } from 'laravel-vite-plugin/fonts';
 import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
+    optimizeDeps: { include: ['pdfjs-dist'] },
     plugins: [
         laravel({
             input: ['resources/css/app.css', 'resources/js/app.js'],
