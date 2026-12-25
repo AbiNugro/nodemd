@@ -25,6 +25,7 @@ import Recovery from './Recovery.vue';
 import CardForm from './CardForm.vue';
 import { cancelTimer } from './study';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
+const Assistant = defineAsyncComponent(() => import('./Assistant.vue'));
 const d = ui.dialog,
     p = ui.payload,
     dialog = ref<HTMLDialogElement>(),
@@ -198,6 +199,7 @@ function routerReady() {
         <Search v-if="d === 'Search'" />
         <Versions v-else-if="d === 'Version history'" :n="p" />
         <Recovery v-else-if="d === 'Recover drafts'" />
+        <Assistant v-else-if="d === 'Learning assistant'" />
         <CardForm v-else-if="d === 'New flashcard' || d === 'Edit flashcard'" />
         <form v-else @submit.prevent="submit">
             <div class="flex items-center justify-between">

@@ -7,6 +7,8 @@
 <link rel="icon" href="/logo-nodemd.png">
 @vite(['resources/css/app.css','resources/js/app.js'])
 </head>
-<body><div id="app" data-account="{{ auth()->id() }}" data-name="{{ auth()->user()->name }}" data-email="{{ auth()->user()->email }}" data-token="{{ csrf_token() }}"><p class="empty" role="status">Opening workspace…</p></div><form method="post" action="/logout" id="logout" hidden>@csrf</form></body>
+<body><div id="app" data-account="{{ auth()->id() }}" data-name="{{ auth()->user()->name }}" data-email="{{ auth()->user()->email }}" data-token="{{ csrf_token() }}"
+    data-model="{{ config('services.assistant.endpoint') ? config('services.assistant.model') : '' }}"
+    data-provider="{{ parse_url((string) config('services.assistant.endpoint'), PHP_URL_HOST) }}"><p class="empty" role="status">Opening workspace…</p></div><form method="post" action="/logout" id="logout" hidden>@csrf</form></body>
 </html>
 

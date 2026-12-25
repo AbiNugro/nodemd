@@ -25,6 +25,16 @@ import {
 import { render, diagrams } from './markdown';
 import Connections from './Connections.vue';
 const Editor = defineAsyncComponent(() => import('./Editor.vue'));
+function assist() {
+    const selection = window.getSelection();
+    const text =
+        selection &&
+        content.value?.contains(selection.anchorNode) &&
+        content.value.contains(selection.focusNode)
+            ? selection.toString()
+            : '';
+    modal('Learning assistant', { note: n, text });
+}
 const n = current.value,
     editor = ref(),
     panel = ref<HTMLElement>(),
@@ -228,6 +238,9 @@ function drag(e: PointerEvent) {
                         </button>
                         <button class="connectionCount addFlashcard" @click="modal('New flashcard', n.id)">
                             <I name="Layers" :size="15" /> New flashcard
+                        </button>
+                        <button class="connectionCount" @mousedown.prevent @click="assist">
+                            <I name="Sparkles" :size="15" />Learning assistant
                         </button>
                     </div>
                     <article

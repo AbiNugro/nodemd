@@ -7,7 +7,28 @@
 .noteTools .connectionCount {
     margin-left: -6px;
 }
+.materialText {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    max-height: 230px;
+    overflow: auto;
+    line-height: 1.6;
+    font-size: 0.96rem;
+}
+.assistantForm details {
+    font-size: 0.94rem;
+    color: var(--secondary);
+    overflow-wrap: anywhere;
+}
+.assistantForm section {
+    border-top: 1px solid var(--line);
+    padding-top: 14px;
+    grid-template-columns: minmax(0, 1fr);
+}
 @media (max-width: 767px) {
+    .assistantForm textarea {
+        font-size: 16px;
+    }
     .noteTools .connectionCount {
         min-height: 36px;
     }

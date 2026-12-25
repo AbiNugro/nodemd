@@ -14,6 +14,12 @@ return [
     |
     */
 
+    'assistant' => [
+        'endpoint' => env('NODEMD_AI_ENDPOINT'),
+        'model' => env('NODEMD_AI_MODEL'),
+        'key' => env('NODEMD_AI_KEY'),
+    ],
+
     'postmark' => [
         'key' => env('POSTMARK_API_KEY'),
     ],

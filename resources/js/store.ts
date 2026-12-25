@@ -429,6 +429,7 @@ export function actions(e: MouseEvent, n: Note) {
         ['History', 'Version history', () => modal('Version history', n)],
         ['Activity', 'Learning status', () => modal('Learning status', [n])],
         ['Layers', 'New flashcard', () => modal('New flashcard', n.id)],
+        ['Sparkles', 'Learning assistant', () => modal('Learning assistant', { note: n })],
         ['Tags', 'Edit tags', () => modal('Edit tags', [n])],
         ['FolderInput', 'Move', () => modal('Move', [n])],
         [

@@ -22,9 +22,10 @@ const collections = [
 ] as const;
 
 export class Conflict extends Error {}
-async function request(patch?: string, path = '') {
+async function request(patch?: string, path = '', options?: { method: 'POST'; signal: AbortSignal }) {
     const response = await fetch('/api/workspace' + path, {
-        method: patch ? 'PATCH' : 'GET',
+        method: options?.method || (patch ? 'PATCH' : 'GET'),
+        signal: options?.signal,
         credentials: 'same-origin',
         cache: 'no-store',
         headers: {
@@ -34,7 +35,7 @@ async function request(patch?: string, path = '') {
             'X-Account-Id': account.account!,
         },
         body: patch,
-        keepalive: !!patch && new Blob([patch]).size < 60000,
+        keepalive: !options && !!patch && new Blob([patch]).size < 60000,
     });
     if ([401, 403, 419].includes(response.status))
         throw Error('Session changed. Export unsaved work before signing in again.');
@@ -45,6 +46,9 @@ async function request(patch?: string, path = '') {
     if (response.status === 404) throw Error('This note or version is no longer available.');
     if (response.status === 413) throw Error('Upload too large. Try fewer or smaller files.');
     if (response.status === 422) throw Error((await response.json()).message);
+    if (response.status === 429) throw Error('Too many requests. Try again in a minute.');
+    if (!response.ok && options)
+        throw Error('The AI service is unavailable. Check the model settings or use the local summary.');
     if (!response.ok) throw Error('Server unavailable. Retry or export your work.');
     return response.json();
 }
@@ -113,6 +117,10 @@ export const repository = {
         const task = pending.then(() => sync(snapshot.data, snapshot.preferences));
         pending = task.catch(() => {});
         return task;
+    },
+    async ask(source: string, question: string, signal: AbortSignal): Promise<string> {
+        return (await request(JSON.stringify({ source, question }), '/assistant', { method: 'POST', signal }))
+            .answer;
     },
     async backup(data: Workspace) {
         const snapshot = JSON.parse(JSON.stringify(data)) as Workspace;
