@@ -57,6 +57,18 @@ class WorkspaceTest extends TestCase
         $this->getJson('/api/workspace')->assertJsonPath('data.sessions', []);
     }
 
+    public function test_file_order_preferences_are_validated_and_saved_without_changing_notes(): void
+    {
+        $owner = User::factory()->create();
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $this->patchJson('/api/workspace', $this->changes())->assertOk();
+        $settings = ['fileSort' => 'Manual', 'fileOrder' => ['n2', 'n1']];
+        $this->patchJson('/api/workspace', ['revision' => 1, 'preferences' => $settings])->assertOk();
+        $this->getJson('/api/workspace')->assertJson(['revision' => 1, 'preferences' => $settings]);
+        $this->patchJson('/api/workspace', ['revision' => 1, 'preferences' => ['fileSort' => 'unknown', 'fileOrder' => ['bad/path']]])
+            ->assertJsonValidationErrors(['preferences.fileSort', 'preferences.fileOrder.0']);
+    }
+
     public function test_attachments_are_private_and_require_valid_paths_and_content(): void
     {
         [$owner, $other] = User::factory()->count(2)->create();

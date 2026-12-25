@@ -13,9 +13,33 @@ import {
     exportFolder,
     notify,
 } from './store';
+import { computed } from 'vue';
 import { repository } from './repository';
 import { uid, type Item, type Attachment } from './types';
 
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+const ranks = computed(() => new Map(prefs.fileOrder.map((id, i) => [id, i])));
+export function ordered<T extends Attachment | Item>(items: T[]) {
+    if (prefs.fileSort === 'Original') return items;
+    const rank = (item: T) => ranks.value.get(item.id) ?? Infinity;
+    return [...items].sort((a, b) =>
+        prefs.fileSort === 'Manual'
+            ? rank(a) - rank(b)
+            : collator.compare(a.name, b.name) * (prefs.fileSort === 'Name Z–A' ? -1 : 1),
+    );
+}
+export function fileGroup(item: Item | Attachment) {
+    return 'body' in item ? 'note' : 'icon' in item ? 'folder' : 'attachment';
+}
+export function reorder(group: (Item | Attachment)[], index: number, offset: number) {
+    const ids = group.map((item) => item.id);
+    const target = index + offset;
+    if (!group[target] || fileGroup(group[index]) !== fileGroup(group[target])) return;
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    const retained = new Set([...db.categories, ...db.notes, ...db.attachments].map((item) => item.id));
+    for (const id of ids) retained.delete(id);
+    prefs.fileOrder = [...prefs.fileOrder.filter((id) => retained.has(id)), ...ids];
+}
 async function duplicate(c: Item) {
     const attachments: Attachment[] = [];
     try {

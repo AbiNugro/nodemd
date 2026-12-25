@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ui, prefs, db, cats, notes, toggle, modal, openNote, actions, getAttachment } from './store';
 import { imageFile } from './attachments';
-import { folderActions as show, dropInto as drop } from './files';
+import { folderActions as show, dropInto as drop, ordered } from './files';
 defineProps<{ parent: string }>();
 </script>
 <template>
-    <template v-for="c in cats.filter((k) => k.parent === parent)" :key="c.id">
+    <template v-for="c in ordered(cats.filter((k) => k.parent === parent))" :key="c.id">
         <div
             class="treeRow min-w-36"
             :data-category="c.id"
@@ -32,7 +32,8 @@ defineProps<{ parent: string }>();
             <Tree :parent="c.id" />
             <div
                 class="treeRow min-w-36"
-                v-for="n in notes.filter((n) => n.parent === c.id)"
+                v-for="n in ordered(notes.filter((n) => n.parent === c.id))"
+                :key="n.id"
                 draggable="true"
                 @dragstart.stop="ui.drag = n.id"
                 :class="{ active: n.id === ui.id }"
@@ -46,7 +47,7 @@ defineProps<{ parent: string }>();
             </div>
             <div
                 class="treeRow min-w-36"
-                v-for="file in db.attachments.filter((a) => a.parent === c.id)"
+                v-for="file in ordered(db.attachments.filter((a) => a.parent === c.id))"
                 :key="file.id"
             >
                 <button class="grow min-w-0" :title="'Download ' + file.name" @click="getAttachment(file)">

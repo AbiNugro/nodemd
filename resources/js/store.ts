@@ -73,6 +73,8 @@ export const prefs = reactive({
     expanded: [] as string[],
     recent: [] as string[],
     view: 'List',
+    fileSort: 'Original',
+    fileOrder: [] as string[],
 });
 export const ui = reactive({
     page: 'Home',

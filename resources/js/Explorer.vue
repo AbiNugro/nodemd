@@ -15,7 +15,7 @@ import {
     prefs,
     ui,
 } from './store';
-import { dropInto, folderActions } from './files';
+import { dropInto, folderActions, ordered, fileGroup, reorder } from './files';
 import { attachmentLink, imageFile } from './attachments';
 import type { Attachment, Item, Note } from './types';
 
@@ -32,11 +32,16 @@ const counts = computed(() => {
     for (const item of entries.value) result.set(item.parent, (result.get(item.parent) || 0) + 1);
     return result;
 });
-const visible = computed(() =>
-    entries.value.filter(
-        (item) => item.parent === ui.id && filename(item).toLowerCase().includes(query.value.trim().toLowerCase()),
-    ),
-);
+const manual = computed(() => prefs.fileSort === 'Manual' && !query.value.trim());
+const visible = computed(() => {
+    const matches = (item: Entry) =>
+        item.parent === ui.id && filename(item).toLowerCase().includes(query.value.trim().toLowerCase());
+    return [
+        ...ordered(cats.value.filter(matches)),
+        ...ordered(notes.value.filter(matches)),
+        ...ordered(db.attachments.filter((a) => a.space === prefs.space && matches(a))),
+    ];
+});
 function isFolder(item: Entry): item is Item {
     return 'icon' in item && !('body' in item);
 }
@@ -100,10 +105,13 @@ function options(item: Entry, event: MouseEvent) {
                     placeholder="Filter this folder"
                     v-model="query"
                 />
+                <select aria-label="Sort files" v-model="prefs.fileSort">
+                    <option v-for="sort in ['Original', 'Name A–Z', 'Name Z–A', 'Manual']">{{ sort }}</option>
+                </select>
             </div>
             <ul v-if="visible.length" class="paper divide-y divide-(--line)">
                 <li
-                    v-for="item in visible"
+                    v-for="(item, index) in visible"
                     :key="item.id"
                     class="flex items-center gap-2 px-2 py-1"
                     :data-category="isFolder(item) ? item.id : undefined"
@@ -132,8 +140,25 @@ function options(item: Entry, event: MouseEvent) {
                             :size="18"
                         />
                         <span class="truncate" :title="filename(item)">{{ filename(item) }}</span>
-                        <small class="ml-auto shrink-0">{{ detail(item) }}</small>
+                        <small v-if="!manual" class="ml-auto shrink-0">{{ detail(item) }}</small>
                     </button>
+                    <template v-if="manual">
+                        <Btn
+                            icon="ChevronUp"
+                            :label="'Move up ' + filename(item)"
+                            :disabled="!index || fileGroup(visible[index - 1]) !== fileGroup(item)"
+                            @click="reorder(visible, index, -1)"
+                        />
+                        <Btn
+                            icon="ChevronDown"
+                            :label="'Move down ' + filename(item)"
+                            :disabled="
+                                index === visible.length - 1 ||
+                                fileGroup(visible[index + 1]) !== fileGroup(item)
+                            "
+                            @click="reorder(visible, index, 1)"
+                        />
+                    </template>
                     <Btn
                         icon="Ellipsis"
                         :label="'Options for ' + filename(item)"

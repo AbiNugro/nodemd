@@ -163,6 +163,7 @@ function submit() {
         prefs.pins = [];
         prefs.recent = [];
         prefs.expanded = [];
+        prefs.fileOrder = [];
         prefs.defaultSpace = db.spaces[0]?.id ?? '';
         switchSpace(prefs.defaultSpace);
         nextTick(save);

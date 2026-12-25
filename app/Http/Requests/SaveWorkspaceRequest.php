@@ -111,6 +111,8 @@ class SaveWorkspaceRequest extends FormRequest
         $prefs = [
             'name' => ['required', 'string', 'max:50'],
             'theme' => [Rule::in(['Light', 'Dark', 'System'])],
+            'fileSort' => [Rule::in(['Original', 'Name A–Z', 'Name Z–A', 'Manual'])],
+            'fileOrder' => ['array', 'list'],
             'accent' => ['regex:/^#[A-Fa-f0-9]{6}$/D'],
             'last' => ['string', 'max:512', 'regex:~^/(?!/)~'],
         ];
@@ -128,6 +130,7 @@ class SaveWorkspaceRequest extends FormRequest
             $rules["preferences.$key.*"] = ['string', 'max:512'];
         }
         $rules['preferences'] = ['sometimes', 'array:'.implode(',', array_keys($prefs))];
+        $rules['preferences.fileOrder.*'] = $id;
         foreach ($prefs as $key => $constraints) {
             $rules["preferences.$key"] = ['sometimes', ...$constraints];
         }
