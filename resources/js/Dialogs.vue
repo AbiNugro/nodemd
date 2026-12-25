@@ -10,7 +10,7 @@ import {
     categoryPath,
     within,
     addTags,
-    notify,
+    afterSave,
     openNote,
     go,
     switchSpace,
@@ -20,6 +20,7 @@ import {
 } from './store';
 import { blank, note, states, types, uid } from './types';
 import Search from './Search.vue';
+import Recovery from './Recovery.vue';
 const Import = defineAsyncComponent(() => import('./Import.vue'));
 const d = ui.dialog,
     p = ui.payload,
@@ -43,7 +44,8 @@ const form = reactive({
 const close = () => (ui.dialog = '');
 onMounted(() => {
     dialog.value.showModal();
-    dialog.value.querySelector<HTMLElement>('[autofocus],input:not([type=color]),select')?.focus();
+    const autofocus = dialog.value.querySelector<HTMLElement>('[autofocus]');
+    (autofocus || dialog.value.querySelector<HTMLElement>('input:not([type=color]),select'))?.focus();
 });
 onBeforeUnmount(() => {
     dialog.value?.close();
@@ -151,15 +153,20 @@ function submit() {
         nextTick(save);
     }
     close();
-    notify(
-        d === 'New note'
-            ? 'Note created'
-            : d === 'Add relationship'
-              ? 'Relationship added'
-              : danger
-                ? 'Done'
-                : 'Changes applied',
-    );
+    if (d !== 'Rename')
+        afterSave(
+            d === 'New note'
+                ? 'Note created'
+                : d === 'New space'
+                  ? 'Learning space created'
+                  : d === 'New category'
+                    ? 'Category created'
+                    : d === 'Add relationship'
+                      ? 'Relationship added'
+                      : danger
+                        ? 'Done'
+                        : 'Changes applied',
+        );
 }
 import { router } from './store';
 function routerReady() {
@@ -175,11 +182,12 @@ function routerReady() {
         ref="dialog"
         :role="danger ? 'alertdialog' : 'dialog'"
         :aria-label="d"
-        :class="{ palette: d === 'Search' }"
+        :class="{ palette: d === 'Search', historyDialog: d === 'Recover drafts' }"
         @cancel.prevent="close"
         @click.self="close"
     >
         <Search v-if="d === 'Search'" />
+        <Recovery v-else-if="d === 'Recover drafts'" />
         <form v-else @submit.prevent="submit">
             <div class="flex items-center justify-between">
                 <h2>{{ d }}</h2>

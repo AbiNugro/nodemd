@@ -2,7 +2,9 @@
 import { defineAsyncComponent, watchEffect, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { nav } from './types';
 import { droppedSources } from './markdownImport';
+import { drafts, draftError, protectedLocally } from './drafts';
 import {
+    db,
     cat,
     ui,
     prefs,
@@ -20,6 +22,7 @@ import {
     menu,
     toggle,
     save,
+    exportWorkspace,
     reload,
     signOut,
     theme,
@@ -263,10 +266,24 @@ onUnmounted(() => {
                         "
                 /></template>
             </header>
+            <div v-if="draftError" role="alert" class="error syncAlert">
+                Local drafts unavailable. Save before leaving or download a backup.
+                <button @click="exportWorkspace">Download backup</button>
+            </div>
+            <div v-if="drafts.length" class="syncAlert" role="status">
+                Unsaved notes found on this device.
+                <button @click="modal('Recover drafts')">Review drafts</button>
+            </div>
             <div v-if="ui.error" role="alert" class="error syncAlert">
-                {{ ui.error }}
-                <button @click="save">Retry</button>
-                <button @click="reload">Reload</button>
+                {{
+                    ui.conflict && !protectedLocally
+                        ? 'Another tab saved changes. Download a backup before reloading.'
+                        : ui.error
+                }}
+                <span v-if="protectedLocally">Note drafts saved locally.</span>
+                <button v-if="!ui.conflict" @click="save">Retry</button>
+                <button @click="exportWorkspace">Download backup</button>
+                <button @click="reload">{{ ui.conflict ? 'Reload latest' : 'Reload' }}</button>
                 <button @click="signOut(true)">Sign out without saving</button>
                 <button
                     @click="

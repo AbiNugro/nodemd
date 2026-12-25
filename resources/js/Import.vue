@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onBeforeUnmount } from 'vue';
-import { prefs, db, ui, openNote, notify, addTags, categoryPath } from './store';
+import { prefs, db, ui, openNote, afterSave, notify, addTags, categoryPath } from './store';
 import { note, states } from './types';
 import {
     droppedSources,
@@ -124,7 +124,7 @@ async function run() {
             prefs.space = space.value;
             openNote(last);
         }
-        if (count) notify(count + (count === 1 ? ' Markdown file imported' : ' Markdown files imported'));
+        if (count) afterSave(count + (count === 1 ? ' Markdown file imported' : ' Markdown files imported'));
         else notify('No files imported');
     } catch {
         error.value = 'Could not read Markdown. Check the file encoding and try again.';

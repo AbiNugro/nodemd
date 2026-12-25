@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { ui, prefs, db, modal, save, signOut } from './store';
+import { ui, prefs, db, modal, save, signOut, exportWorkspace } from './store';
 import { shortcuts } from './Dialogs.vue';
-import { download, parseBackup, repository, account } from './repository';
+import { parseBackup, repository, account } from './repository';
 import { nav } from './types';
 const fonts = ['Inter Variable', 'system-ui', 'Georgia', 'monospace'];
 const settings = {
@@ -135,8 +135,7 @@ async function load(file: File) {
                             Notes, connections and preferences are saved to your account. Export a copy before
                             replacing your workspace.
                         </p>
-                        <button class="btn" @click="download('NodeMD.json', JSON.stringify(db))">
-                            Export workspace</button
+                        <button class="btn" @click="exportWorkspace">Export workspace</button
                         ><label
                             >Import workspace
                             <input

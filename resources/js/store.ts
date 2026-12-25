@@ -1,7 +1,8 @@
 import { reactive, computed, watch, ref } from 'vue';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { nav, blank, uid, type Note, type Item, type Workspace } from './types';
-import { account, repository, download, archiveFolder } from './repository';
+import { account, repository, download, archiveFolder, Conflict } from './repository';
+import { checkpoint, readDrafts, draftError, protectedLocally } from './drafts';
 export const router = createRouter({
     history: createWebHashHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
@@ -67,6 +68,7 @@ export const ui = reactive({
     undo: null as any,
     saved: 'Saved',
     error: '',
+    conflict: false,
     mode: 'Read',
     panel: '',
     setting: 'General',
@@ -125,7 +127,7 @@ export const minutes = (n: Note) => Math.max(1, Math.ceil(words(n) / 200)) + ' m
 export const status = (n: Note, s: string) => {
     n.status = s;
     n.updated = Date.now();
-    notify('Status changed to ' + s);
+    afterSave('Status changed to ' + s);
 };
 let timer,
     debounce,
@@ -138,20 +140,36 @@ export function notify(msg: string, undo?: () => void) {
 }
 let dataDirty = false,
     leaving = false;
+let confirmation = '';
+export function afterSave(message: string) {
+    confirmation = message;
+}
 async function flush(includeData: boolean) {
     clearTimeout(debounce);
+    if (ui.conflict) return false;
+    if (!navigator.onLine) {
+        ui.saved = protectedLocally.value ? 'Saved locally' : 'Unsaved';
+        ui.error = 'Offline. Reconnect to sync changes.';
+        return false;
+    }
     const r = ++revision;
     ui.saved = 'Saving…';
     try {
         await repository.save(includeData ? db : null, prefs);
+        if (includeData) checkpoint(db);
         if (r === revision) {
             if (includeData) dataDirty = false;
             ui.saved = dataDirty ? 'Unsaved' : 'Saved';
             ui.error = '';
+            if (includeData && confirmation) {
+                notify(confirmation);
+                confirmation = '';
+            }
         }
         return true;
     } catch (error) {
-        ui.saved = 'Save failed';
+        if (error instanceof Conflict) ui.conflict = true;
+        ui.saved = protectedLocally.value ? 'Saved locally' : 'Save failed';
         ui.error = error instanceof Error ? error.message : 'Unable to save. Retry or export your workspace.';
         return false;
     }
@@ -164,6 +182,13 @@ export async function exportFolder(folder: Item) {
         notify('Could not export this folder. Try a smaller subfolder or retry.');
     }
 }
+export async function exportWorkspace() {
+    try {
+        await repository.backup(db);
+    } catch {
+        notify('Could not download the workspace backup.');
+    }
+}
 export const reload = () => location.reload();
 export async function signOut(discard = false) {
     if (!discard && !(await save())) return;
@@ -173,15 +198,18 @@ export async function signOut(discard = false) {
 function schedule(changed: boolean) {
     if (leaving) return;
     dataDirty ||= changed;
+    if (changed) checkpoint(db);
     revision++;
-    ui.saved = 'Unsaved';
+    ui.saved = protectedLocally.value && (ui.conflict || !navigator.onLine) ? 'Saved locally' : 'Unsaved';
     clearTimeout(debounce);
-    if (!changed || prefs.autosave) debounce = setTimeout(() => flush(prefs.autosave), 400);
+    if (!changed || prefs.autosave || !navigator.onLine)
+        debounce = setTimeout(() => flush(prefs.autosave), 400);
 }
 export async function init() {
     const stored = await repository.load();
     Object.assign(prefs, stored.preferences || {}, { name: account.name! });
     if (stored.data) Object.assign(db, stored.data);
+    readDrafts(db);
     if (
         !prefs.restore &&
         performance
@@ -197,6 +225,9 @@ export async function init() {
     if (!db.spaces.some((s) => s.id === prefs.defaultSpace)) prefs.defaultSpace = prefs.space;
     watch(prefs, () => schedule(false));
     watch(db, () => schedule(true));
+    window.addEventListener('online', () => {
+        if (!leaving && ui.error) void flush(prefs.autosave);
+    });
     document.addEventListener('visibilitychange', () => {
         if (document.hidden && !leaving && ui.saved === 'Unsaved') void flush(prefs.autosave);
     });
@@ -207,7 +238,10 @@ export async function init() {
         if (event.persisted) location.reload();
     });
     window.addEventListener('beforeunload', (e) => {
-        if (!leaving && (ui.saved === 'Save failed' || (dataDirty && !prefs.autosave))) {
+        if (
+            !leaving &&
+            (draftError.value || (dataDirty && !protectedLocally.value && (ui.error || !prefs.autosave)))
+        ) {
             e.preventDefault();
             e.returnValue = true;
         }
@@ -312,7 +346,7 @@ export function rename(n: Note, name: string) {
         );
     n.name = name;
     n.updated = Date.now();
-    notify('Renamed and updated links');
+    afterSave('Renamed and updated links');
 }
 export const wiki = /\[\[([^\]|\n]+)(\|[^\]\n]*)?\]\]/g;
 export function resolve(name: string, s = prefs.space) {
@@ -391,7 +425,7 @@ export function actions(e: MouseEvent, n: Note) {
             'Duplicate',
             () => {
                 db.notes.push({ ...n, id: uid(), tags: [...n.tags], name: n.name + ' copy' });
-                notify('Note duplicated');
+                afterSave('Note duplicated');
             },
         ],
         ['Link2', 'Add relationship', () => modal('Add relationship', n)],

@@ -152,6 +152,28 @@ dialog.palette {
     margin-top: min(14dvh, 130px);
     max-height: 80dvh;
 }
+dialog.historyDialog {
+    width: min(650px, 94vw);
+}
+.versionPane {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 22px;
+    gap: 16px;
+}
+.versionPane pre {
+    padding: 16px;
+    background: var(--side);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    overflow: auto;
+    max-height: 42dvh;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.versionPane select {
+    max-width: 100%;
+}
 .results {
     padding: 8px;
     overflow: auto;

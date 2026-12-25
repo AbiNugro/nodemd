@@ -13,7 +13,7 @@ import {
     actions,
     trash,
     within,
-    notify,
+    afterSave,
     exportFolder,
 } from './store';
 import { uid, type Item } from './types';
@@ -45,7 +45,7 @@ function drop(c: Item) {
         n.parent = c.id;
         if (!prefs.expanded.includes(c.id)) prefs.expanded.push(c.id);
         ui.drag = '';
-        notify('Moved into ' + c.name);
+        afterSave('Moved into ' + c.name);
     }
 }
 </script>

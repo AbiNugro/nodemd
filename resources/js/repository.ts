@@ -7,6 +7,7 @@ let server: Snapshot;
 let pending = Promise.resolve();
 const collections = ['spaces', 'categories', 'tags', 'notes', 'edges'] as const;
 
+export class Conflict extends Error {}
 async function request(patch?: string) {
     const response = await fetch('/api/workspace', {
         method: patch ? 'PATCH' : 'GET',
@@ -24,7 +25,9 @@ async function request(patch?: string) {
     if ([401, 403, 419].includes(response.status))
         throw Error('Session changed. Export unsaved work before signing in again.');
     if (response.status === 409)
-        throw Error('Another tab saved changes. Export your edits before reloading.');
+        throw new Conflict(
+            'Another tab saved changes. Reload to review your drafts alongside the latest notes.',
+        );
     if (response.status === 413) throw Error('Upload too large. Try fewer or smaller files.');
     if (response.status === 422) throw Error((await response.json()).message);
     if (!response.ok) throw Error('Server unavailable. Retry or export your work.');
@@ -70,6 +73,16 @@ async function sync(data: Workspace | null, preferences: Preferences) {
     server = { revision: result.revision, data: data || server.data, preferences };
 }
 export const repository = {
+    get revision() {
+        return server.revision;
+    },
+    editedNotes(data: Workspace) {
+        const saved = new Map(server.data?.notes.map((n) => [n.id, n]));
+        return data.notes.filter((n) => {
+            const original = saved.get(n.id);
+            return !n.deleted && (!original || original.name !== n.name || original.body !== n.body);
+        });
+    },
     async load(): Promise<Snapshot> {
         server = await request();
         return structuredClone(server);
@@ -79,6 +92,10 @@ export const repository = {
         const task = pending.then(() => sync(snapshot.data, snapshot.preferences));
         pending = task.catch(() => {});
         return task;
+    },
+    async backup(data: Workspace) {
+        const snapshot = JSON.parse(JSON.stringify(data)) as Workspace;
+        download('NodeMD.json', JSON.stringify(snapshot));
     },
     async browserBackup() {
         const { get } = await import('idb-keyval');
