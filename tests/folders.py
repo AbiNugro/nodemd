@@ -71,7 +71,7 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
     page.screenshot(path=OUT / "after-folder-tree.png")
 
     def export_folder(name, capture=False):
-        button(name + " actions").click()
+        button(name + " actions").first.click()
         if capture:
             page.screenshot(path=OUT / "after-folder-export.png", animations="disabled")
         with page.expect_download() as download:
@@ -92,6 +92,24 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
             assert archive.read(path) == body, path
     with export_folder("Projects") as archive:
         assert archive.namelist() == ["Projects/"]
+
+    button("Import Markdown").click()
+    for name in ["../outside.md", "/absolute.md", "a/../../b.md"]:
+        unsafe = Path(temp) / "unsafe.zip"
+        with ZipFile(unsafe, "w") as archive:
+            archive.writestr("keep.md", "No partial imports")
+            archive.writestr(name, "Unsafe")
+        dialog.get_by_label("Markdown files").set_input_files(unsafe)
+        expect(dialog.get_by_role("alert")).to_contain_text("invalid or duplicate path")
+        expect(dialog.locator(".primary")).to_be_disabled()
+    unsafe.write_bytes(b"broken")
+    drop(dialog.locator(".drop"), unsafe)
+    expect(dialog.get_by_role("alert")).to_contain_text("Could not read ZIP")
+    dialog.get_by_label("Markdown files").set_input_files(OUT / "folder-example.zip")
+    expect(button("Import 3")).to_be_enabled()
+    expect(dialog).to_contain_text("Folder A/Projects/")
+    expect(dialog).not_to_contain_text("new categories")
+    button("Cancel").click()
 
     page.set_viewport_size({"width": 390, "height": 844})
     drop(page.locator("main"), root)
@@ -191,6 +209,13 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
         assert archive.read("References/A_B.md") == b"A/B"
         assert archive.read("References/A_B (2).md") == b"A:B"
         assert archive.read("References/_CON.md") == b"CON"
+    drop(tree.get_by_role("button", name="References", exact=True), OUT.resolve() / "folder-example.zip")
+    expect(dialog).to_contain_text("7 new categories")
+    button("Import 3").click()
+    button("Saved").wait_for()
+    with export_folder("References") as archive:
+        for path, body in expected.items():
+            assert archive.read("References/" + path) == body, path
     assert not errors, errors
     browser.close()
     print("Folder import, reload, nested ZIP round trip, subtree and trash exclusion passed")

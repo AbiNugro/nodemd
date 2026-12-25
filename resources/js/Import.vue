@@ -4,6 +4,7 @@ import { prefs, db, ui, openNote, afterSave, notify, addTags, categoryPath } fro
 import { note, states } from './types';
 import {
     droppedSources,
+    ImportError,
     planImport,
     readSources,
     type ImportEntry,
@@ -54,15 +55,17 @@ async function add(sources: ImportSource[]) {
     error.value = '';
     try {
         const result = await readSources(sources);
-        if (!result.entries.some((entry) => entry.file)) {
-            error.value =
-                'No Markdown files found. Choose .md or .markdown files or a folder containing them.';
+        if (!result.entries.length) {
+            error.value = 'No Markdown files found. Choose .md, .markdown, a folder or a ZIP archive.';
             return;
         }
         entries.value = entries.value.concat(result.entries);
         skipped.value += result.skipped;
-    } catch {
-        error.value = 'Could not read the selection. Try browsing for the folder again.';
+    } catch (reason) {
+        error.value =
+            reason instanceof ImportError
+                ? reason.message
+                : 'Could not read the selection. Try browsing for the folder again.';
     } finally {
         scanning.value = false;
     }
@@ -74,7 +77,7 @@ function browse(event: Event) {
 }
 async function run() {
     const { files, created } = plan.value;
-    if (!files.length || busy.value || scanning.value) return;
+    if (!entries.value.length || busy.value || scanning.value) return;
     busy.value = true;
     progress.value = 0;
     error.value = '';
@@ -87,7 +90,12 @@ async function run() {
                 error.value = file.name + ' must be plain text up to 4 million characters.';
                 return;
             }
-            staged.push({ body, name, parent, extension: file.name.slice(file.name.lastIndexOf('.') + 1) });
+            staged.push({
+                body,
+                name,
+                parent,
+                extension: file.name.slice(file.name.lastIndexOf('.') + 1),
+            });
             progress.value++;
         }
         const notes = new Map(existing.value);
@@ -125,6 +133,7 @@ async function run() {
             openNote(last);
         }
         if (count) afterSave(count + (count === 1 ? ' Markdown file imported' : ' Markdown files imported'));
+        else if (created.length) afterSave('Folders imported');
         else notify('No files imported');
     } catch {
         error.value = 'Could not read Markdown. Check the file encoding and try again.';
@@ -139,7 +148,7 @@ async function run() {
         @dragover.prevent
         @drop.prevent="add(droppedSources($event.dataTransfer))"
     >
-        <strong>Drop Markdown files or folders here</strong>
+        <strong>Drop Markdown files, folders or ZIP archives here</strong>
         <small>Subfolders are kept as categories.</small>
         <div class="flex flex-wrap justify-center gap-2">
             <button type="button" class="btn" :disabled="busy || scanning" @click="fileInput.click()">
@@ -155,7 +164,7 @@ async function run() {
             aria-label="Markdown files"
             type="file"
             multiple
-            accept=".md,.markdown"
+            accept=".md,.markdown,.zip"
             @change="browse"
         />
         <input
@@ -170,7 +179,8 @@ async function run() {
     <p v-if="scanning" role="status">Looking for Markdown files…</p>
     <div v-if="entries.length">
         <small role="status">
-            {{ plan.files.length }} {{ plan.files.length === 1 ? 'file' : 'files' }}
+            {{ plan.files.length }}
+            {{ plan.files.length === 1 ? 'file' : 'files' }}
             <template v-if="plan.created.length">
                 · {{ plan.created.length }} new
                 {{ plan.created.length === 1 ? 'category' : 'categories' }}</template
@@ -212,7 +222,9 @@ async function run() {
     <label
         >Category<select v-model="category" :disabled="busy">
             <option value="">None</option>
-            <option v-for="c in categories" :value="c.id">{{ categoryPath(c.id) }}</option>
+            <option v-for="c in categories" :value="c.id">
+                {{ categoryPath(c.id) }}
+            </option>
         </select></label
     >
     <label>Tags<input v-model="tags" :disabled="busy" placeholder="Separate with commas" /></label>
@@ -235,8 +247,8 @@ async function run() {
     <progress v-if="busy" aria-label="Reading Markdown" :max="plan.files.length" :value="progress" />
     <div class="flex justify-end gap-2">
         <button type="button" class="btn" @click="ui.dialog = ''">Cancel</button>
-        <button type="button" class="primary" :disabled="!plan.files.length || busy || scanning" @click="run">
-            Import {{ plan.files.length || '' }}
+        <button type="button" class="primary" :disabled="!entries.length || busy || scanning" @click="run">
+            Import {{ plan.files.length || (entries.length ? 'folders' : '') }}
         </button>
     </div>
 </template>
