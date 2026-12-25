@@ -27,7 +27,7 @@ class WorkspaceController extends Controller
     {
         abort_unless($request->header('X-Account-Id') === (string) $request->user()->id, 403);
 
-        return response()->json(['file' => $store->document($request->user(), $document)])->header('Cache-Control', 'private, no-store');
+        return response()->json(['file' => $store->document($request->user(), $document, $request->routeIs('workspace.attachment'))])->header('Cache-Control', 'private, no-store');
     }
 
     public function update(SaveWorkspaceRequest $request, WorkspaceStore $store): JsonResponse

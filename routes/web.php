@@ -22,6 +22,8 @@ Route::middleware('auth')->group(function () {
     Route::get('/api/workspace', [WorkspaceController::class, 'show'])->name('workspace.show');
     Route::get('/api/workspace/documents/{document}', [WorkspaceController::class, 'document'])
         ->where('document', '[a-zA-Z0-9_-]{1,80}')->name('workspace.document');
+    Route::get('/api/workspace/attachments/{document}', [WorkspaceController::class, 'document'])
+        ->where('document', '[a-zA-Z0-9_-]{1,80}')->name('workspace.attachment');
     Route::post('/api/workspace/assistant', LearningAssistantController::class)
         ->middleware('throttle:12,1')->name('workspace.assistant');
     Route::get('/api/workspace/notes/{note}/versions/{version?}', [WorkspaceController::class, 'versions'])

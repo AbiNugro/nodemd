@@ -21,7 +21,10 @@ import {
     summary,
     switchSpace,
     recent,
+    getAttachment,
+    copy,
 } from './store';
+import { attachmentLink } from './attachments';
 import { states, type Note } from './types';
 import { archive } from './repository';
 const page = ui.page,
@@ -29,6 +32,16 @@ const page = ui.page,
     tags = page === 'Tags',
     bin = page === 'Trash',
     history = page === 'Recent';
+const attachments = computed(() =>
+    page === 'Category' || page === 'All Notes'
+        ? db.attachments.filter(
+              (a) =>
+                  a.space === prefs.space &&
+                  a.parent === category.value &&
+                  a.name.toLowerCase().includes(query.value.toLowerCase()),
+          )
+        : [],
+);
 const query = ref(''),
     category = ref(page === 'Category' ? ui.id : ''),
     tag = ref(page === 'Tag' ? db.tags.find((t) => t.id === ui.id)?.name || '' : ''),
@@ -241,12 +254,7 @@ function period(n: Note) {
                                 @click="prefs.view = key"
                             /></div
                     ></Teleport>
-                    <Btn
-                        v-if="!ui.mobile"
-                        icon="Download"
-                        :label="exportLabel"
-                        @click="exportResults"
-                    />
+                    <Btn v-if="!ui.mobile" icon="Download" :label="exportLabel" @click="exportResults" />
                 </div>
                 <Teleport v-if="!ui.mobile || sheetOpen" to="#libraryControls" :disabled="!ui.mobile" defer>
                     <div class="bar" v-if="filters || ui.mobile">
@@ -342,9 +350,25 @@ function period(n: Note) {
                     ></template>
                 </div>
             </template>
+            <section v-if="attachments.length" class="mt-6">
+                <h2>Attachments</h2>
+                <div v-for="item in attachments" :key="item.id" class="sessionRow">
+                    <button class="grow truncate text-left" @click="getAttachment(item)">
+                        {{ item.name }}
+                    </button>
+                    <Btn icon="Copy" label="Copy Markdown link" @click="copy(attachmentLink(item.name))" />
+                    <Btn icon="Download" label="Download attachment" @click="getAttachment(item)" />
+                    <Btn icon="Trash2" label="Delete attachment" @click="modal('Delete attachment', item)" />
+                </div>
+            </section>
             <div
                 class="empty"
-                v-if="!spaces && !tags && (bin ? !deleted.length : !list.length || page === 'Note')"
+                v-if="
+                    !attachments.length &&
+                    !spaces &&
+                    !tags &&
+                    (bin ? !deleted.length : !list.length || page === 'Note')
+                "
             >
                 <I :name="bin ? 'Trash2' : 'Files'" :size="32" />
                 <h2>

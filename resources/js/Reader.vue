@@ -23,7 +23,12 @@ import {
     router,
     resize,
     actions,
+    getAttachment,
+    localAttachment,
+    notify,
 } from './store';
+import { repository } from './repository';
+import { imageFile } from './attachments';
 import { render, diagrams } from './markdown';
 import Connections from './Connections.vue';
 const Editor = defineAsyncComponent(() => import('./Editor.vue'));
@@ -83,9 +88,31 @@ function jump(id: string) {
             prefs.reduce || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
     });
 }
+const images = new Map<string, Promise<string>>();
+async function displayImage(el: HTMLImageElement) {
+    const item = localAttachment(n, el.dataset.local);
+    if (!item || !imageFile.test(item.name)) {
+        el.removeAttribute('src');
+        el.title = 'Image not found';
+        return;
+    }
+    const type = item.name.split('.').pop().toLowerCase().replace(/^jpg$/, 'jpeg');
+    try {
+        if (!images.has(item.id)) images.set(item.id, repository.attachment(item));
+        const data = await images.get(item.id);
+        if (el.isConnected && localAttachment(n, el.dataset.local)?.id === item.id) {
+            el.src = 'data:image/' + type + ';base64,' + data;
+            el.title = item.name;
+        }
+    } catch {
+        images.delete(item.id);
+        el.title = 'Unable to load image';
+    }
+}
 async function refresh() {
     await nextTick();
     if (!content.value) return;
+    content.value.querySelectorAll<HTMLImageElement>('img[data-local]').forEach(displayImage);
     outline.value = Array.from(content.value.querySelectorAll<HTMLElement>('h1,h2,h3,h4,h5,h6')).map(
         (el) => ({ el, id: el.id, text: el.textContent.slice(0, -1), level: +el.tagName[1] }),
     );
@@ -97,6 +124,14 @@ onMounted(async () => {
     else if (panel.value) panel.value.scrollTop = n.position || 0;
 });
 watch([html, () => ui.mode, dark], refresh);
+watch(
+    () => [
+        n.parent,
+        db.attachments.map((a) => a.id),
+        db.categories.map((c) => [c.name, c.parent, c.deleted]),
+    ],
+    refresh,
+);
 function click(e: MouseEvent) {
     const b = (e.target as Element).closest<HTMLElement>('button,a');
     if (!b) return;
@@ -121,6 +156,11 @@ function click(e: MouseEvent) {
         const url = b.getAttribute('href') || '';
         if (url.startsWith('#')) jump(url.slice(1));
         else if (/^https?:|^mailto:/i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+        else {
+            const attachment = localAttachment(n, url);
+            if (attachment) getAttachment(attachment);
+            else notify('File not found in this space.');
+        }
     }
 }
 function hover(e: MouseEvent) {

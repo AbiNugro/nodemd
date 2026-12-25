@@ -1,4 +1,5 @@
 import { blank, type Item } from './types';
+import { supported } from './attachments';
 
 export type ImportSource = File | FileSystemEntry;
 export interface ImportEntry {
@@ -38,7 +39,7 @@ async function readZip(file: File) {
                 if (!compression && size !== originalSize) throw new Error();
                 sizes.set(name, originalSize);
                 if (parts.includes('__MACOSX') || parts.at(-1).startsWith('._')) return false;
-                if (name.endsWith('/') || markdown.test(name)) return true;
+                if (name.endsWith('/') || markdown.test(name) || supported(parts.at(-1))) return true;
                 skipped++;
                 return false;
             },
@@ -93,7 +94,7 @@ export async function readSources(sources: ImportSource[]) {
             return;
         }
         const archive = !path.includes('/') && /\.zip$/i.test(path);
-        if (!archive && !markdown.test(source.name)) {
+        if (!archive && !markdown.test(source.name) && !supported(source.name)) {
             skipped++;
             return;
         }

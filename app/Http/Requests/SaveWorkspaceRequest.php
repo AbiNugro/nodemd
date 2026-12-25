@@ -15,7 +15,7 @@ class SaveWorkspaceRequest extends FormRequest
     public function rules(): array
     {
         $id = ['required', 'string', 'regex:/^[a-zA-Z0-9_-]{1,80}$/D'];
-        $sets = 'array:spaces,categories,tags,notes,edges,cards,sessions,documents';
+        $sets = 'array:spaces,categories,tags,notes,edges,cards,sessions,documents,attachments';
         $timestamp = ['required', 'integer:strict', 'between:0,8640000000000000'];
         $count = ['required', 'integer:strict', 'between:0,2147483647'];
         $rules = [
@@ -30,6 +30,12 @@ class SaveWorkspaceRequest extends FormRequest
             'remove' => ['sometimes', $sets],
             'remove.*' => ['array', 'list'],
             'remove.*.*' => $id,
+            'changes.attachments.*' => ['array:id,space,parent,name,file'],
+            'changes.attachments.*.id' => $id,
+            'changes.attachments.*.space' => $id,
+            'changes.attachments.*.parent' => ['present', 'string', 'max:80'],
+            'changes.attachments.*.name' => ['required', 'string', 'max:255', 'regex:~^[^/\\\\\x00-\x1f]+\.(png|jpe?g|webp|gif|avif|bmp|pdf|txt|csv|json|docx?|xlsx?|pptx?|odt|ods|mp3|wav|mp4|webm)$~iD'],
+            'changes.attachments.*.file' => ['required', 'string', 'max:13981016'],
             'changes.documents.*' => ['array:id,note_id,filename,file,annotations'],
             'changes.documents.*.id' => $id,
             'changes.documents.*.note_id' => $id,

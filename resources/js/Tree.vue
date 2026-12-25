@@ -15,16 +15,33 @@ import {
     within,
     afterSave,
     exportFolder,
+    getAttachment,
+    notify,
 } from './store';
-import { uid, type Item } from './types';
+import { repository } from './repository';
+import { imageFile } from './attachments';
+import { uid, type Item, type Attachment } from './types';
 defineProps<{ parent: string }>();
-function duplicate(c: Item, parent = c.parent, suffix = ' copy') {
+async function duplicate(c: Item) {
+    const attachments: Attachment[] = [];
+    try {
+        for (const item of db.attachments.filter((a) => within(a, c.id))) {
+            attachments.push({ ...item, id: uid(), file: await repository.attachment(item) });
+        }
+        if (cats.value.includes(c)) duplicateFolder(c, attachments);
+    } catch {
+        notify('Could not copy all attachments. Reconnect and retry.');
+    }
+}
+function duplicateFolder(c: Item, attachments: Attachment[], parent = c.parent, suffix = ' copy') {
     const clone = { ...c, id: uid(), parent, name: c.name + suffix };
     db.categories.push(clone);
     notes.value
         .filter((n) => n.parent === c.id)
         .forEach((n) => db.notes.push({ ...n, id: uid(), tags: [...n.tags], parent: clone.id }));
-    cats.value.filter((k) => k.parent === c.id).forEach((k) => duplicate(k, clone.id, ''));
+    for (const item of attachments.filter((a) => a.parent === c.id))
+        db.attachments.push({ ...item, parent: clone.id });
+    cats.value.filter((k) => k.parent === c.id).forEach((k) => duplicateFolder(k, attachments, clone.id, ''));
 }
 function show(e: MouseEvent, c: Item) {
     menu(e, [
@@ -84,11 +101,27 @@ function drop(c: Item) {
                 @contextmenu="actions($event, n)"
             >
                 <button class="grow min-w-0" @click="openNote(n, $event)">
-                    <I name="FileText" :size="15" /><span class="truncate" :title="n.name">{{ n.name }}</span></button
+                    <I name="FileText" :size="15" /><span class="truncate" :title="n.name">{{
+                        n.name
+                    }}</span></button
                 ><Btn icon="Ellipsis" label="Note actions" @click="actions($event, n)" />
             </div>
+            <div
+                class="treeRow min-w-36"
+                v-for="file in db.attachments.filter((a) => a.parent === c.id)"
+                :key="file.id"
+            >
+                <button class="grow min-w-0" :title="'Download ' + file.name" @click="getAttachment(file)">
+                    <I :name="imageFile.test(file.name) ? 'Image' : 'Download'" :size="15" />
+                    <span class="truncate">{{ file.name }}</span>
+                </button>
+            </div>
             <button
-                v-if="!notes.some((n) => n.parent === c.id) && !cats.some((k) => k.parent === c.id)"
+                v-if="
+                    !notes.some((n) => n.parent === c.id) &&
+                    !cats.some((k) => k.parent === c.id) &&
+                    !db.attachments.some((a) => a.parent === c.id)
+                "
                 @click="modal('New note', c)"
             >
                 <I name="Plus" />Add note

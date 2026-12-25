@@ -57,6 +57,27 @@ class WorkspaceTest extends TestCase
         $this->getJson('/api/workspace')->assertJsonPath('data.sessions', []);
     }
 
+    public function test_attachments_are_private_and_require_valid_paths_and_content(): void
+    {
+        [$owner, $other] = User::factory()->count(2)->create();
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $patch = $this->changes();
+        $file = base64_encode('A private handout');
+        $attachment = ['id' => 'a1', 'space' => 's1', 'parent' => 'c1', 'name' => 'Notes.txt', 'file' => $file];
+        foreach ([['parent' => 'unknown'], ['name' => '../out.txt'], ['name' => 'unsafe.html'], ['file' => '%%%']] as $invalid) {
+            $patch['changes']['attachments'] = [$invalid + $attachment];
+            $this->patchJson('/api/workspace', $patch)->assertUnprocessable();
+        }
+        $patch['changes']['attachments'] = [$attachment];
+        $this->patchJson('/api/workspace', $patch)->assertOk();
+        $this->getJson('/api/workspace')->assertJsonMissingPath('data.attachments.0.file')->assertJsonPath('data.attachments.0.name', 'Notes.txt');
+        $this->getJson('/api/workspace/attachments/a1')->assertExactJson(['file' => $file]);
+        $this->actingAs($other)->withHeader('X-Account-Id', (string) $other->id)->getJson('/api/workspace/attachments/a1')->assertNotFound();
+        $this->actingAs($owner)->withHeader('X-Account-Id', (string) $owner->id);
+        $this->patchJson('/api/workspace', ['revision' => 1, 'remove' => ['attachments' => ['a1']]])->assertOk();
+        $this->getJson('/api/workspace/attachments/a1')->assertNotFound();
+    }
+
     public function test_pdf_files_load_on_demand_and_annotation_edits_preserve_private_files(): void
     {
         [$owner, $other] = User::factory()->count(2)->create();

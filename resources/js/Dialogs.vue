@@ -134,6 +134,7 @@ function submit() {
     } else if (d === 'Delete relationship') db.edges = db.edges.filter((e) => e.id !== p.id);
     else if (d === 'Delete flashcard') db.cards = db.cards.filter((card) => card.id !== p.id);
     else if (d === 'Delete PDF') db.documents = db.documents.filter((doc) => doc.id !== p.id);
+    else if (d === 'Delete attachment') db.attachments = db.attachments.filter((item) => item.id !== p.id);
     else if (d === 'Delete space' || d === 'Delete permanently') {
         const remove = (i) =>
             d === 'Delete space' ? i.space === p.id : p.some((o) => o.id === i.id || within(i, o.id));
@@ -141,6 +142,7 @@ function submit() {
         const remaining = new Set(db.notes.map((n) => n.id));
         db.cards = db.cards.filter((card) => remaining.has(card.note_id));
         db.documents = db.documents.filter((doc) => remaining.has(doc.note_id));
+        db.attachments = db.attachments.filter((i) => !remove(i));
         db.categories = db.categories.filter((i) => !remove(i));
         db.edges = db.edges.filter(
             (e) => db.notes.some((n) => n.id === e.from) && db.notes.some((n) => n.id === e.to),

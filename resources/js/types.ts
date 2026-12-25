@@ -67,6 +67,13 @@ export interface PdfDocument {
     annotations: Annotation[];
     file?: string;
 }
+export interface Attachment {
+    id: string;
+    space: string;
+    parent: string;
+    name: string;
+    file?: string;
+}
 export interface Workspace {
     spaces: Item[];
     categories: Item[];
@@ -76,6 +83,7 @@ export interface Workspace {
     cards: Flashcard[];
     sessions: StudySession[];
     documents: PdfDocument[];
+    attachments: Attachment[];
 }
 export const states = ['Not Started', 'Learning', 'Studied', 'Understood', 'Needs Review'];
 export const colors = ['#777b85', '#ce8209', '#3481df', '#0a9986', '#d74b62'];

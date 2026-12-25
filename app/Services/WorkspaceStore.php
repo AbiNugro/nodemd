@@ -15,6 +15,7 @@ class WorkspaceStore
         'spaces' => 'spaces', 'categories' => 'categories', 'tags' => 'tags',
         'notes' => 'notes', 'edges' => 'relationships', 'cards' => 'flashcards', 'sessions' => 'study_sessions',
         'documents' => 'pdf_documents',
+        'attachments' => 'attachments',
     ];
 
     private function rows(Workspace $workspace, string $table): Builder
@@ -31,7 +32,11 @@ class WorkspaceStore
             }
             $data = [];
             foreach (self::TABLES as $key => $table) {
-                $columns = $key === 'documents' ? ['id', 'note_id', 'filename', 'annotations'] : ['*'];
+                $columns = match ($key) {
+                    'documents' => ['id', 'note_id', 'filename', 'annotations'],
+                    'attachments' => ['id', 'space', 'parent', 'name'],
+                    default => ['*'],
+                };
                 $data[$key] = $this->rows($workspace, $table)->orderBy('sort_index')->get($columns)->map(function ($row) use ($key) {
                     $item = Arr::except((array) $row, ['workspace_id', 'sort_index']);
                     if ($key === 'documents') {
@@ -136,12 +141,12 @@ class WorkspaceStore
             if ($key === 'notes') {
                 $this->archiveVersions($workspace, $changes[$key]);
             }
-            if (in_array($key, ['cards', 'sessions', 'documents'], true)) {
-                [$parent, $column] = $key === 'sessions' ? ['spaces', 'space'] : ['notes', 'note_id'];
+            if (in_array($key, ['cards', 'sessions', 'documents', 'attachments'], true)) {
+                [$parent, $column] = in_array($key, ['sessions', 'attachments'], true) ? ['spaces', 'space'] : ['notes', 'note_id'];
                 $references = array_unique(array_column($changes[$key], $column));
                 $known = $this->rows($workspace, $parent)->whereIn('id', $references)->pluck('id')->all();
                 if (array_diff($references, $known)) {
-                    $this->invalid('Study data requires a valid source in this workspace.');
+                    $this->invalid('A valid source in this workspace is required.');
                 }
             }
             $sort = $this->rows($workspace, $table)->pluck('sort_index', 'id')->all();
@@ -159,7 +164,13 @@ class WorkspaceStore
 
                     continue;
                 }
-                if ($key !== 'cards' && $key !== 'sessions') {
+                if ($key === 'attachments') {
+                    $bytes = base64_decode($item['file'], true);
+                    if ($bytes === false || $bytes === '' || strlen($bytes) > 10485760) {
+                        $this->invalid('Choose a valid attachment up to 10 MB.');
+                    }
+                    unset($bytes);
+                } elseif ($key !== 'cards' && $key !== 'sessions') {
                     $row['description'] = null;
                 }
                 if (in_array($key, ['spaces', 'tags'], true)) {
@@ -177,7 +188,7 @@ class WorkspaceStore
             if ($key === 'documents') {
                 continue;
             }
-            foreach (array_chunk($rows, 100) as $batch) {
+            foreach (array_chunk($rows, $key === 'attachments' ? 1 : 100) as $batch) {
                 DB::table($table)->upsert($batch, ['workspace_id', 'id']);
             }
         }
@@ -219,9 +230,9 @@ class WorkspaceStore
         }
     }
 
-    public function document(User $user, string $document): string
+    public function document(User $user, string $document, bool $attachment = false): string
     {
-        $file = $this->rows($user->workspace()->firstOrFail(), 'pdf_documents')->where('id', $document)->value('file');
+        $file = $this->rows($user->workspace()->firstOrFail(), $attachment ? 'attachments' : 'pdf_documents')->where('id', $document)->value('file');
         abort_if($file === null, 404);
 
         return $file;
@@ -285,7 +296,16 @@ class WorkspaceStore
         $notes = $this->rows($workspace, 'notes')->get(['id', 'space', 'parent', 'deleted'])->keyBy('id')->all();
         $edges = $this->rows($workspace, 'relationships')->get(['id', 'from', 'to', 'type']);
         $tags = $this->rows($workspace, 'tags')->pluck('name', 'id')->all();
-        $keys = array_merge($spaces, array_keys($categories), array_keys($notes), array_keys($tags), $edges->pluck('id')->all());
+        $attachments = $this->rows($workspace, 'attachments')->get(['id', 'space', 'parent', 'name']);
+        $paths = [];
+        foreach ($attachments as $attachment) {
+            $key = $attachment->space.'/'.$attachment->parent.'/'.$attachment->name;
+            if (isset($paths[$key]) || ($attachment->parent !== '' && ($categories[$attachment->parent]->space ?? null) !== $attachment->space)) {
+                $this->invalid('Choose a unique attachment name and a folder in this space.');
+            }
+            $paths[$key] = true;
+        }
+        $keys = array_merge($spaces, array_keys($categories), array_keys($notes), array_keys($tags), $edges->pluck('id')->all(), $attachments->pluck('id')->all(), $this->rows($workspace, 'pdf_documents')->pluck('id')->all());
         if (count(array_unique($keys)) !== count($keys) || count(array_unique($tags)) !== count($tags)) {
             $this->invalid('Use unique IDs and tag names.');
         }

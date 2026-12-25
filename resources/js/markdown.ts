@@ -16,6 +16,13 @@ const md = new MarkdownIt({ html: false, linkify: true })
     .use(tasks)
     .use(math, { trust: false, throwOnError: false });
 const esc = md.utils.escapeHtml;
+const renderImage = md.renderer.rules.image;
+md.renderer.rules.image = (tokens, i, options, env, renderer) => {
+    const token = tokens[i];
+    const url = String(token.attrGet('src') || '');
+    if (/^(https?:|data:|\/\/)/i.test(url)) return renderImage(tokens, i, options, env, renderer);
+    return '<img data-local="' + esc(url) + '" alt="' + esc(token.content) + '">';
+};
 md.inline.ruler.before('link', 'wiki', (state, silent) => {
     const m = state.src.slice(state.pos).match(/^\[\[([^\]|\n]+)(?:\|([^\]\n]*))?\]\]/);
     if (!m) return false;

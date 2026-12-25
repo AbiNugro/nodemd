@@ -15,12 +15,46 @@ import { searchKeymap, openSearchPanel } from '@codemirror/search';
 import { syntaxHighlighting, defaultHighlightStyle } from '@codemirror/language';
 import { oneDark } from '@codemirror/theme-one-dark';
 import { ref, shallowRef, onMounted, onBeforeUnmount, watch } from 'vue';
-import { prefs, notes, dark, cat, db, afterSave, menu, rename, ui } from './store';
+import { prefs, notes, dark, cat, db, afterSave, menu, rename, ui, notify } from './store';
+import { addAttachment, attachmentLink, attachmentTypes, readAttachment } from './attachments';
 import { note, type Note } from './types';
 const props = defineProps<{ n: Note }>(),
     host = ref<HTMLElement>(),
     emit = defineEmits(['scroll']);
 let view: EditorView;
+const picker = ref<HTMLInputElement>();
+async function attach(files: File[]) {
+    if (!files.length) return;
+    try {
+        const staged = await Promise.all(
+            files.map((file) => readAttachment(file, props.n.space, props.n.parent)),
+        );
+        if (!host.value) return;
+        for (const item of staged) addAttachment(db.attachments, item);
+        view.dispatch(
+            view.state.replaceSelection(staged.map((item) => attachmentLink(item.name)).join('\n')),
+        );
+        view.focus();
+        afterSave(staged.length === 1 ? 'File attached' : 'Files attached');
+    } catch (error) {
+        notify(error instanceof Error ? error.message : 'Could not attach files.');
+    }
+}
+function chooseFiles() {
+    attach(Array.from(picker.value.files));
+    picker.value.value = '';
+}
+function insertFiles(event: ClipboardEvent | DragEvent) {
+    const files = ('clipboardData' in event ? event.clipboardData : event.dataTransfer)?.files;
+    if (!files?.length) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if ('clientX' in event) {
+        const anchor = view.posAtCoords({ x: event.clientX, y: event.clientY });
+        if (anchor !== null) view.dispatch({ selection: { anchor } });
+    }
+    attach(Array.from(files));
+}
 const selectionBar = shallowRef<HTMLElement>();
 const selectionTools = showTooltip.compute(['selection'], (state) => {
     const range = state.selection.main;
@@ -77,6 +111,7 @@ const labels = {
 };
 function overflow(e: MouseEvent) {
     menu(e, [
+        ['FileUp', 'Attach files', () => picker.value.click()],
         ...Object.keys(tools).map((k) => [k, labels[k] || k, () => insert(k)]),
         ['Undo2', 'Undo', () => undo(view)],
         ['Redo2', 'Redo', () => redo(view)],
@@ -187,8 +222,18 @@ defineExpose({
 </script>
 <template>
     <div class="editor">
+        <input
+            ref="picker"
+            hidden
+            multiple
+            type="file"
+            aria-label="Choose attachments"
+            :accept="attachmentTypes"
+            @change="chooseFiles"
+        />
         <div v-if="!prefs.hideToolbar" class="format" role="group" aria-label="Formatting">
-            <Btn class="moreFormat" icon="Ellipsis" label="All formatting tools" @click="overflow" /><Btn
+            <Btn class="moreFormat" icon="Ellipsis" label="All formatting tools" @click="overflow" />
+            <Btn icon="FileUp" label="Attach files" @click="picker.click()" /><Btn
                 v-for="(_, k) in tools"
                 :class="{ toolBreak: ['Code', 'Quote', 'Link2'].includes(k) }"
                 :icon="k"
@@ -225,7 +270,14 @@ defineExpose({
                 @click="insert(k)"
             />
         </Teleport>
-        <div class="cmHost" ref="host" :style="{ fontSize: prefs.editorSize + 'px' }" />
+        <div
+            class="cmHost"
+            ref="host"
+            :style="{ fontSize: prefs.editorSize + 'px' }"
+            @paste.capture="insertFiles"
+            @dragover.prevent
+            @drop.capture="insertFiles"
+        />
         <small class="linkHint" v-if="!n.body && !prefs.hideGuide"
             >Type <kbd>[[</kbd> to link a note or create one.</small
         >

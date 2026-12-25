@@ -1,7 +1,16 @@
 import { reactive, computed, watch, ref } from 'vue';
 import { createRouter, createWebHashHistory } from 'vue-router';
 import { nav, blank, uid, type Note, type Item, type Workspace } from './types';
-import { account, repository, download, archiveFolder, Conflict, type Visit } from './repository';
+import {
+    account,
+    repository,
+    download,
+    downloadAttachment,
+    archiveFolder,
+    Conflict,
+    type Visit,
+} from './repository';
+import type { Attachment } from './types';
 import { checkpoint, readDrafts, draftError, protectedLocally } from './drafts';
 export const router = createRouter({
     history: createWebHashHistory(),
@@ -16,6 +25,7 @@ export const emptyWorkspace = (): Workspace => ({
     cards: [],
     sessions: [],
     documents: [],
+    attachments: [],
 });
 export const db = reactive(emptyWorkspace());
 export const visits = ref<Visit[]>([]);
@@ -107,8 +117,52 @@ export const path = (id: string) => {
     }
     return a;
 };
-export const categoryPath = (id: string) => path(id).map((c) => c.name).join(' / ');
-export const within = (n: Item, id: string) => !id || path(n.parent).some((c) => c.id === id);
+export const categoryPath = (id: string) =>
+    path(id)
+        .map((c) => c.name)
+        .join(' / ');
+export const within = (n: Pick<Item, 'parent'>, id: string) => !id || path(n.parent).some((c) => c.id === id);
+export function localPath(source: Note, url: string) {
+    if (/^(?:[a-z][\w+.-]*:|\/\/|#)/i.test(url)) return;
+    let parts: string[];
+    try {
+        parts = url.split(/[?#]/, 1)[0].split('/').map(decodeURIComponent);
+    } catch {
+        return;
+    }
+    const name = parts.pop();
+    if (!name || name.includes('/') || name.includes('\\')) return;
+    let parent = url.startsWith('/') ? '' : source.parent;
+    for (const segment of parts) {
+        if (!segment || segment === '.') continue;
+        if (segment === '..') {
+            if (!parent) return;
+            parent = cat(parent)?.parent;
+        } else {
+            parent = db.categories.find(
+                (c) => !c.deleted && c.space === source.space && c.parent === parent && c.name === segment,
+            )?.id;
+        }
+        if (parent === undefined) return;
+    }
+    return { parent, name };
+}
+export function localAttachment(source: Note, url: string) {
+    const target = localPath(source, url);
+    return (
+        target &&
+        db.attachments.find(
+            (a) => a.space === source.space && a.parent === target.parent && a.name === target.name,
+        )
+    );
+}
+export async function getAttachment(item: Attachment) {
+    try {
+        await downloadAttachment(item);
+    } catch {
+        notify('Unable to download attachment. Reconnect and retry.');
+    }
+}
 export const toggle = (arr: string[], id: string) =>
     arr.includes(id) ? arr.splice(arr.indexOf(id), 1) : arr.push(id);
 export const age = (t: number) => {
@@ -184,7 +238,7 @@ async function flush(includeData: boolean) {
 export const save = () => flush(true);
 export async function exportFolder(folder: Item) {
     try {
-        await archiveFolder(folder, cats.value, notes.value);
+        await archiveFolder(folder, cats.value, notes.value, db.attachments);
     } catch {
         notify('Could not export this folder. Try a smaller subfolder or retry.');
     }
@@ -193,7 +247,7 @@ export async function exportWorkspace() {
     try {
         await repository.backup(db);
     } catch {
-        notify('Could not download all PDFs. Reconnect and retry the export.');
+        notify('Could not download all files. Reconnect and retry the export.');
     }
 }
 export const reload = () => location.reload();

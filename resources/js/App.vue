@@ -2,6 +2,7 @@
 import { defineAsyncComponent, watchEffect, onMounted, onUnmounted, ref, nextTick, watch } from 'vue';
 import { nav } from './types';
 import { droppedSources } from './markdownImport';
+import { supported } from './attachments';
 import { timer, clockText, runClock } from './study';
 import { drafts, draftError, protectedLocally } from './drafts';
 import {
@@ -46,6 +47,15 @@ const pop = ref<HTMLElement>(),
 function handleFiles(event: DragEvent) {
     const transfer = event.dataTransfer;
     if (!transfer?.types.includes('Files')) return;
+    if (
+        !ui.dialog &&
+        (event.target as Element).closest('.cmHost') &&
+        (event.type === 'dragover' ||
+            (transfer.files.length && Array.from(transfer.files).every((f) => supported(f.name))))
+    ) {
+        dropTarget.value = '';
+        return;
+    }
     event.preventDefault();
     if (ui.dialog || !space.value) return;
     event.stopPropagation();

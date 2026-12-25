@@ -2,6 +2,7 @@
 import { ref, computed, onBeforeUnmount } from 'vue';
 import { prefs, db, ui, openNote, afterSave, notify, addTags, categoryPath } from './store';
 import { note, states } from './types';
+import { addAttachment, attachmentTypes, readAttachment, supported } from './attachments';
 import {
     droppedSources,
     ImportError,
@@ -36,10 +37,14 @@ const existing = computed(
 );
 const duplicates = computed(() => {
     const names = new Set(existing.value.keys());
-    return plan.value.files.some(({ parent, name }) => {
+    const assets = new Set(
+        db.attachments.filter((a) => a.space === space.value).map((a) => a.parent + '/' + a.name),
+    );
+    return plan.value.files.some(({ parent, name, file }) => {
         const key = parent + '/' + name;
-        if (names.has(key)) return true;
-        names.add(key);
+        const seen = supported(file.name) ? assets : names;
+        if (seen.has(key)) return true;
+        seen.add(key);
         return false;
     });
 });
@@ -56,7 +61,7 @@ async function add(sources: ImportSource[]) {
     try {
         const result = await readSources(sources);
         if (!result.entries.length) {
-            error.value = 'No Markdown files found. Choose .md, .markdown, a folder or a ZIP archive.';
+            error.value = 'No Markdown files or supported attachments found.';
             return;
         }
         entries.value = entries.value.concat(result.entries);
@@ -83,7 +88,14 @@ async function run() {
     error.value = '';
     try {
         const staged = [];
+        const attachments = [];
         for (const { file, name, parent } of files) {
+            if (supported(file.name)) {
+                attachments.push(await readAttachment(file, space.value, parent));
+                if (disposed) return;
+                progress.value++;
+                continue;
+            }
             const body = await file.text();
             if (disposed) return;
             if (body.includes('\0') || body.length > 4_000_000) {
@@ -102,6 +114,9 @@ async function run() {
         for (const folder of created) db.categories.push(folder);
         let last,
             count = 0;
+        for (const item of attachments) {
+            if (addAttachment(db.attachments, item, policy.value)) count++;
+        }
         for (const f of staged) {
             const prefix = f.parent + '/';
             let name = f.name,
@@ -132,11 +147,16 @@ async function run() {
             prefs.space = space.value;
             openNote(last);
         }
-        if (count) afterSave(count + (count === 1 ? ' Markdown file imported' : ' Markdown files imported'));
+        if (count)
+            afterSave(
+                count +
+                    (attachments.length ? '' : ' Markdown') +
+                    (count === 1 ? ' file imported' : ' files imported'),
+            );
         else if (created.length) afterSave('Folders imported');
         else notify('No files imported');
-    } catch {
-        error.value = 'Could not read Markdown. Check the file encoding and try again.';
+    } catch (reason) {
+        error.value = reason instanceof Error ? reason.message : 'Could not read files. Try again.';
     } finally {
         busy.value = false;
     }
@@ -149,7 +169,7 @@ async function run() {
         @drop.prevent="add(droppedSources($event.dataTransfer))"
     >
         <strong>Drop Markdown files, folders or ZIP archives here</strong>
-        <small>Subfolders are kept as categories.</small>
+        <small>Subfolders are kept as categories. Images and attachments up to 10 MB each.</small>
         <div class="flex flex-wrap justify-center gap-2">
             <button type="button" class="btn" :disabled="busy || scanning" @click="fileInput.click()">
                 <I name="FileUp" />Browse files
@@ -164,7 +184,7 @@ async function run() {
             aria-label="Markdown files"
             type="file"
             multiple
-            accept=".md,.markdown,.zip"
+            :accept="'.md,.markdown,.zip,' + attachmentTypes"
             @change="browse"
         />
         <input
@@ -242,7 +262,7 @@ async function run() {
             </select></label
         >
     </div>
-    <p v-if="duplicates">Some notes share a name in the same category.</p>
+    <p v-if="duplicates">Some files share a name in the same category.</p>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
     <progress v-if="busy" aria-label="Reading Markdown" :max="plan.files.length" :value="progress" />
     <div class="flex justify-end gap-2">

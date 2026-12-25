@@ -40,7 +40,7 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
     (root / "Basics" / "Intro.md").write_text("First introduction")
     (deep / "Intro.MD").write_bytes("Inside trees\r\n\r\n  🌳\r\n".encode())
     (deep / "Practice.markdown").write_text("Practice questions")
-    (deep / "image.png").write_bytes(b"ignored")
+    (deep / "ignored.bin").write_bytes(b"ignored")
 
     dialog = page.locator("dialog")
     drop(page.locator("main"), root, capture=True)
@@ -85,7 +85,7 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
         expected = {
             path.relative_to(root.parent).as_posix() + ("/" if path.is_dir() else ""):
                 b"" if path.is_dir() else path.read_bytes()
-            for path in [root, *root.rglob("*")] if path.suffix != ".png"
+            for path in [root, *root.rglob("*")] if path.suffix != ".bin"
         }
         assert sorted(archive.namelist()) == sorted(expected)
         for path, body in expected.items():
@@ -137,7 +137,7 @@ with sync_playwright() as pw, TemporaryDirectory() as temp:
     expect(tree.locator("[data-category]")).to_have_count(8)
 
     button("Import Markdown").click()
-    drop(dialog.locator(".drop"), deep / "image.png")
+    drop(dialog.locator(".drop"), deep / "ignored.bin")
     expect(dialog.get_by_role("alert")).to_contain_text("No Markdown files")
     drop(dialog.locator(".drop"), root)
     expect(button("Import 3")).to_be_enabled()

@@ -1,4 +1,5 @@
-import type { Workspace, PdfDocument, Item } from './types';
+import type { Workspace, PdfDocument, Item, Attachment } from './types';
+import { supported } from './attachments';
 import { markColors, ratings, states, types } from './types';
 export const account = document.getElementById('app')!.dataset;
 type Preferences = Record<string, unknown>;
@@ -20,6 +21,7 @@ const collections = [
     'cards',
     'sessions',
     'documents',
+    'attachments',
 ] as const;
 
 export class Conflict extends Error {}
@@ -78,10 +80,10 @@ async function sync(data: Workspace | null, preferences: Preferences, files: Map
                 }
                 return different;
             });
-            if (key === 'documents') {
-                const saved = new Set(server.data?.documents.map((d) => d.id));
-                for (const doc of changed as PdfDocument[]) {
-                    if (!saved.has(doc.id)) doc.file = files.get(doc.id);
+            if (key === 'documents' || key === 'attachments') {
+                const saved = new Set(server.data?.[key].map((d) => d.id));
+                for (const doc of changed as (PdfDocument | Attachment)[]) {
+                    if (key === 'attachments' || !saved.has(doc.id)) doc.file = files.get(doc.id);
                 }
             }
             if (changed.length) changes[key] = changed;
@@ -97,6 +99,7 @@ async function sync(data: Workspace | null, preferences: Preferences, files: Map
         JSON.stringify({ revision: server.revision, changes, remove, activity, preferences: settings }),
     );
     for (const doc of data?.documents || []) delete doc.file;
+    for (const item of data?.attachments || []) delete item.file;
     server = { revision: result.revision, data: data || server.data, preferences };
 }
 export const repository = {
@@ -135,6 +138,9 @@ export const repository = {
     async pdf(doc: PdfDocument): Promise<string> {
         return doc.file || (await request(undefined, '/documents/' + encodeURIComponent(doc.id))).file;
     },
+    async attachment(item: Attachment): Promise<string> {
+        return item.file || (await request(undefined, '/attachments/' + encodeURIComponent(item.id))).file;
+    },
     async ask(source: string, question: string, signal: AbortSignal): Promise<string> {
         return (await request(JSON.stringify({ source, question }), '/assistant', { method: 'POST', signal }))
             .answer;
@@ -142,6 +148,7 @@ export const repository = {
     async backup(data: Workspace) {
         const snapshot = JSON.parse(JSON.stringify(data)) as Workspace;
         for (const doc of snapshot.documents) doc.file = await repository.pdf(doc);
+        for (const item of snapshot.attachments) item.file = await repository.attachment(item);
         download('NodeMD.json', JSON.stringify(snapshot));
     },
     async browserBackup() {
@@ -160,10 +167,16 @@ export function download(name: string, data: BlobPart) {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
-async function downloadZip(filename: string, entries: Map<string, string>) {
+function binary(data: string) {
+    return Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+}
+export async function downloadAttachment(item: Attachment) {
+    download(item.name, binary(await repository.attachment(item)).buffer);
+}
+async function downloadZip(filename: string, entries: Map<string, string | Uint8Array>) {
     const { zipSync, strToU8 } = await import('fflate');
     const files: Record<string, Uint8Array> = Object.create(null);
-    for (const [path, body] of entries) files[path] = strToU8(body);
+    for (const [path, body] of entries) files[path] = typeof body === 'string' ? strToU8(body) : body;
     download(filename + '.zip', zipSync(files).buffer as ArrayBuffer);
 }
 
@@ -179,8 +192,13 @@ function archiveName(name: string) {
     return /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe) ? '_' + safe : safe;
 }
 
-export function archiveFolder(root: Item, categories: Item[], notes: Workspace['notes']) {
-    const entries = new Map<string, string>();
+export async function archiveFolder(
+    root: Item,
+    categories: Item[],
+    notes: Workspace['notes'],
+    attachments: Attachment[],
+) {
+    const entries = new Map<string, string | Uint8Array>();
     const used = new Set<string>();
     function uniquePath(parent: string, title: string, extension = '') {
         const base = parent + archiveName(title);
@@ -207,6 +225,15 @@ export function archiveFolder(root: Item, categories: Item[], notes: Workspace['
         const parent = paths.get(note.parent);
         if (parent) entries.set(uniquePath(parent, note.name, '.' + (note.extension || 'md')), note.body);
     }
+    for (const item of attachments) {
+        const parent = paths.get(item.parent);
+        if (!parent) continue;
+        const dot = item.name.lastIndexOf('.');
+        entries.set(
+            uniquePath(parent, item.name.slice(0, dot), item.name.slice(dot)),
+            binary(await repository.attachment(item)),
+        );
+    }
     return downloadZip(archiveName(root.name), entries);
 }
 
@@ -220,8 +247,13 @@ export function parseBackup(text: string): Workspace {
         cards = [],
         sessions = [],
         documents = [],
+        attachments = [],
     } = JSON.parse(text) as Workspace;
-    if (![spaces, notes, tags, edges, categories, cards, sessions, documents].every(Array.isArray))
+    if (
+        ![spaces, notes, tags, edges, categories, cards, sessions, documents, attachments].every(
+            Array.isArray,
+        )
+    )
         throw Error();
     const ids = new Set<string>();
     for (const item of [
@@ -233,6 +265,7 @@ export function parseBackup(text: string): Workspace {
         ...cards,
         ...sessions,
         ...documents,
+        ...attachments,
     ]) {
         if (typeof item.id !== 'string' || !/^[\w-]{1,80}$/.test(item.id) || ids.has(item.id)) throw Error();
         ids.add(item.id);
@@ -242,7 +275,7 @@ export function parseBackup(text: string): Workspace {
             throw Error();
     }
     const folders = new Map(categories.map((c) => [c.id, c]));
-    for (const i of [...notes, ...categories]) {
+    for (const i of [...notes, ...categories, ...attachments]) {
         if (!spaces.some((s) => s.id === i.space)) throw Error();
         const path = new Set<string>();
         let id = i.parent;
@@ -258,7 +291,8 @@ export function parseBackup(text: string): Workspace {
             !Array.isArray(n.tags) ||
             n.tags.some((t) => typeof t !== 'string') ||
             typeof n.body !== 'string' ||
-            (n.extension !== undefined && (typeof n.extension !== 'string' || !/^(md|markdown)$/i.test(n.extension))) ||
+            (n.extension !== undefined &&
+                (typeof n.extension !== 'string' || !/^(md|markdown)$/i.test(n.extension))) ||
             !states.includes(n.status)
         )
             throw Error();
@@ -340,5 +374,21 @@ export function parseBackup(text: string): Workspace {
             ids.add(a.id);
         }
     }
-    return { spaces, notes, tags, edges, categories, cards, sessions, documents };
+    const paths = new Set<string>();
+    for (const item of attachments) {
+        const path = item.space + '/' + item.parent + '/' + item.name;
+        if (
+            typeof item.name !== 'string' ||
+            !supported(item.name) ||
+            typeof item.parent !== 'string' ||
+            typeof item.file !== 'string' ||
+            !item.file ||
+            item.file.length > 13981016 ||
+            atob(item.file).length > 10485760 ||
+            paths.has(path)
+        )
+            throw Error();
+        paths.add(path);
+    }
+    return { spaces, notes, tags, edges, categories, cards, sessions, documents, attachments };
 }
